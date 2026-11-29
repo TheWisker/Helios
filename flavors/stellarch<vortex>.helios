@@ -530,9 +530,10 @@ calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx 
 # qt5ct: Qt5 Configuration Utility
 # qt6ct: Qt6 Configuration Utility
 # wev: Tool for debugging Wayland events (Wayland equivalent of xev)
+# brightnessctl: Control device brightness and keyboard backlights
 # <==============================================>
 desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk'
+qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl'
 # <==============================================>
 #  Font Packages:
 # <==============================================>
