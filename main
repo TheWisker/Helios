@@ -1,0 +1,150 @@
+#!/bin/bash
+# <==============================================>
+
+#   ██╗  ██╗███████╗██╗     ██╗ ██████╗ ███████╗
+#   ██║  ██║██╔════╝██║     ██║██╔═══██╗██╔════╝
+#   ███████║█████╗  ██║     ██║██║   ██║███████╗
+#   ██╔══██║██╔══╝  ██║     ██║██║   ██║╚════██║
+#   ██║  ██║███████╗███████╗██║╚██████╔╝███████║
+#   ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝ ╚═════╝ ╚══════╝
+
+# <==============================================>
+#               @Author: TheWisker
+# <==============================================>
+#    Arch-linux based personal distro manager
+# <==============================================>
+#  Change directory to that of the script
+# <==============================================>
+cd "$(dirname "${BASH_SOURCE[0]}")"
+# <==============================================>
+#  Source scripts
+# <==============================================>
+source ./scripts/inout.sh
+source ./scripts/utils.sh
+source ./scripts/flavor.sh
+source ./scripts/sparker.sh
+source ./scripts/mounter.sh
+# <==============================================>
+#  [Variables] Title & Caches
+# <==============================================>
+TITLE="
+   ██╗  ██╗███████╗██╗     ██╗ ██████╗ ███████╗
+   ██║  ██║██╔════╝██║     ██║██╔═══██╗██╔════╝
+   ███████║█████╗  ██║     ██║██║   ██║███████╗
+   ██╔══██║██╔══╝  ██║     ██║██║   ██║╚════██║
+   ██║  ██║███████╗███████╗██║╚██████╔╝███████║
+   ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝ ╚═════╝ ╚══════╝"
+# <==============================================>
+#  Currently selected flavor
+# <==============================================>
+FLAVOR=""
+# <==============================================>
+#  [Functional] Helios:
+# <==============================================>
+#  Prompt user for flavor
+# <==============================================>
+get_flavor() {
+    local flavor name
+    # Print flavors
+    output "Available Flavors:" BLUE
+    # Loop trough flavor definitions
+    for flavor in ./flavors/*.helios; do
+        # Get name
+        name="$(basename "$flavor" .helios)"
+        # Print flavor name
+        output "> $(get_line "$name" "Name") - $(get_line "$name" "Version")" BLUE !
+        # Print flavor description
+        output "=> $(get_line "$name" "Description")" BLUE !
+    done
+    # Loop infinitely
+    while true; do
+        # Read flavor
+        input flavor "Flavor: " BLUE
+        # Check if flavor is valid
+        [[ -f "./flavors/${flavor}.helios" ]] && break
+        # Warn invalid flavor
+        output "Invalid flavor '${flavor}'!" YELLOW
+    done
+    # Set result
+    FLAVOR=$flavor
+    return 0
+}
+# <==============================================>
+#  Install a flavor on a device
+# <==============================================>
+install_system() {
+    get_flavor
+    # Execute install
+    clear && install "$FLAVOR" || return 1
+    # Pause until key is pressed
+	input pause ">> Press *Enter* to continue..." CYAN
+
+    clear
+    return 0
+}
+# <==============================================>
+#  Mount a flavor on a device
+# <==============================================>
+mount_system() {
+    get_flavor
+    # Execute mount
+    mount "$FLAVOR" || return 1
+    # Pause until key is pressed
+	input pause ">> Press *Enter* to continue..." CYAN
+
+    clear
+    return 0
+}
+# <==============================================>
+#  Chroot to a flavor on a device
+# <==============================================>
+chroot_system() {
+    get_flavor
+    # Execute mount
+    mount "$FLAVOR" || return 1
+    # Chroot to flavor
+    arch-chroot /mnt
+    # Pause until key is pressed
+	input pause ">> Press *Enter* to continue..." CYAN
+    # Execute unmount
+    unmount
+
+    clear
+    return 0
+}
+# <==============================================>
+#  [Sequential] Helios:
+# <==============================================>
+#  Environment Setup:
+# <==============================================>
+git pull || _exit 1 ## Make the output better and check in gityank if this is the way to go
+git submodule update --init --recursive || _exit 1
+# <==============================================>
+#  Main loop:
+# <==============================================>
+while true; do
+    # Print title and description
+    output "" OFF
+    output "$TITLE" PURPLE
+    output "Arch-linux based personal distro manager" PURPLE
+    # Print menu
+    output "Options avaiable:" BLUE
+    # Print options
+    output "> [1] Install System" CYAN !
+    output "> [2] Mount System" CYAN !
+    output "> [3] Chroot System" CYAN
+    output "> [0] Exit" CYAN
+    # Read option
+    input opt "Option: " BLUE
+    # Switch for option
+    case "${opt,,}" in
+        1) install_system || _exit 1;;
+        2) mount_system || _exit 1;;
+        3) chroot_system || _exit 1;;
+        0) break;;
+        *) clear && output "Invalid option '${opt}'!" YELLOW !;;
+    esac
+done
+# <==============================================>
+_exit 0
+# <==============================================>

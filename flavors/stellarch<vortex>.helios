@@ -1,0 +1,1262 @@
+# <==============================================>
+<#> Name <-#-> Stellarch<vortex>
+# <==============================================>
+<#> Version <-#-> v1.0.0
+# <==============================================>
+<#> Description <-#-> Personal Arch flavor for my Vortex
+# <==============================================>
+<#> UEFI <-#-> True
+# <==============================================>
+<#> Timezone <-#-> Europe/Madrid
+# <==============================================>
+<#> Nebula Directory <-#-> /var/local/fusion/nebula
+# <==============================================>
+<#> Temp Directory <-#-> /root/helios_tmp
+# <==============================================>
+<#> Device Prompts
+# <==============================================>
+#  Prompt for installation target device:
+# <==============================================>
+input device ">> Target device: /dev/" CYAN
+export device="/dev/${device}" # Must be exported as they are accessed in arch-chroot (subshell)
+# Check if $device is not a block device, i.e., not a device
+if [ ! -b "$device" ]; then
+    output "Device '${device}' has no matching block device file, thus, it is not a valid device!" RED !
+    return 2
+fi
+# <==============================================>
+#  Prompt for backup partition:
+# <==============================================>
+input device_bk ">> Backup partition: /dev/" CYAN
+export device_bk="/dev/${device_bk}" # Must be exported as they are accessed in arch-chroot (subshell)
+# Check if $device_bk is not a block device, i.e., not a device
+if [ ! -b "$device_bk" ]; then
+    output "Device '${device_bk}' has no matching block device file, thus, it is not a valid device!" RED !
+    return 2
+fi
+# <==============================================>
+#  Prompt for external partitions:
+# <==============================================>
+input device_ex1 ">> External partition one: /dev/" CYAN
+export device_ex1="/dev/${device_ex1}" # Must be exported as they are accessed in arch-chroot (subshell)
+# Check if $device_ex1 is not a block device, i.e., not a device
+if [ ! -b "$device_ex1" ]; then
+    output "Device '${device_ex1}' has no matching block device file, thus, it is not a valid device!" RED !
+    return 2
+fi
+input device_ex2 ">> External partition two: /dev/" CYAN
+export device_ex2="/dev/${device_ex2}" # Must be exported as they are accessed in arch-chroot (subshell)
+# Check if $device_ex2 is not a block device, i.e., not a device
+if [ ! -b "$device_ex2" ]; then
+    output "Device '${device_ex2}' has no matching block device file, thus, it is not a valid device!" RED !
+    return 2
+fi
+# <==============================================>
+<#> Device Format
+# <==============================================>
+output "$ This action will erase all data on the device '${device}'!" RED
+# <==============================================>
+#  Prompt for confirmation as its final:
+# <==============================================>
+input confirm ">> Do you still wish to proceed? [y/N]: " CYAN
+if [ ! "${confirm,,}" = "y" ]; then
+    output "Installation aborted!" RED !
+    exit 0
+fi
+# <==============================================>
+#  Command to discard all device blocks:
+# <==============================================>
+# Only use with Flash Disks (SSDs and NVMes)!
+# <==============================================>
+output "~ Discarding all sectors for device '${device}'..." YELLOW
+{ start_spinner "Discarding all sectors using blkdiscard"; blkdiscard -f "$device" || { stop_spinner; return 2; }; stop_spinner; }
+output "# Sectors discarded successfully!" GREEN
+# <==============================================>
+#  Format NVMe disk:
+# <==============================================>
+# Only use with NVMes!
+# <==============================================>
+# Auto-detect the best supported LBA format (0 metadata bytes,
+# lowest relative performance index, breaking ties by largest data size)
+# <==============================================>
+# Do not physically delete the data (-s)
+# <==============================================>
+local best_lbaf
+best_lbaf="$(nvme id-ns -H "$device" | awk '
+    /LBA Format/ && /Metadata Size: 0 bytes/ {
+        match($0, /LBA Format[[:space:]]+([0-9]+)/, lbaf_m)
+        match($0, /Data Size:[[:space:]]*([0-9]+)[[:space:]]*bytes/, size_m)
+        match($0, /Relative Performance:[[:space:]]*(0x)?([0-9]+)/, perf_m)
+        lbaf = lbaf_m[1] + 0
+        size = size_m[1] + 0
+        perf = perf_m[2] + 0
+        if (!found || perf < best_perf || (perf == best_perf && size > best_size)) {
+            found = 1
+            best_lbaf = lbaf
+            best_perf = perf
+            best_size = size
+        }
+    }
+    END { if (found) print best_lbaf }
+')"
+if [[ -z "$best_lbaf" ]]; then
+    output "Failed to detect a valid LBA format for '${device}'!" RED !
+    return 2
+fi
+output "~ Formatting the target device (LBA format ${best_lbaf})..." YELLOW
+{ start_spinner "Formatting the device using nvme format"; nvme format "$device" --force -l "$best_lbaf" -s 0 || { stop_spinner; return 2; }; stop_spinner; }
+udevadm settle
+output "# Device formatted successfully!" GREEN
+# <==============================================>
+<#> Device Partition
+# <==============================================>
+#  Scripted disk partititon:
+# <==============================================>
+# Table-length refers to the maximum number of gpt partitions for the disk
+# <==============================================>
+# Sector-size is auto-detected from the device's active logical sector size
+# (set by nvme format above to the best supported LBA format)
+# <==============================================>
+# The names refer to the gpt partition label and can and will be used to identify
+# the partitions whichever filesystem they may be formatted with
+# <==============================================>
+local sec_size
+sec_size="$(blockdev --getss "$device")" || return 2
+output "~ Partitioning the device (sector size: ${sec_size}B)..." YELLOW
+sfdisk --wipe always --color "$device" <<-EOF
+    label:gpt
+    unit:sectors
+    table-length:8
+    sector-size:${sec_size}
+    name="StellarchESP", size=2G, type=uefi
+    name="StellarchLinux", size=+, type=linux
+EOF
+output "# Device partitioned successfully!" GREEN
+# <==============================================>
+<#> Partitions Filesystems
+# <==============================================>
+#  Make filesystems for the partitions:
+# <==============================================>
+# Check (-c) the device for bad blocks before creating the filesystem
+# <==============================================>
+# Sector-size (-S | --sectorsize) should be equal to the output with the best relative performance:
+# (nvme-cli) $ nvme id-ns -H /dev/nvmeXnY | grep "Relative Performance"
+# <==============================================>
+# The names (-n) refer to the filesystem label and can and will be used to identify
+# the partitions while not reformatted or relabeled
+# <==============================================>
+# Do not perform whole device TRIM operation (-K) on devices that are capable of that
+# We disable this option as we have already performed a whole device TRIM operation with blkdiscard
+# <==============================================>
+output "~ Making filesystems for the partitions..." YELLOW
+{ start_spinner "Formatting the efi partition using mkfs.fat"; mkfs.fat -c -F 32 -S "$sec_size" -n "STELLARCH" "${device}p1" || { stop_spinner; return 2; }; stop_spinner; }
+{ start_spinner "Formatting the root partition using mkfs.btrfs"; mkfs.btrfs -K --sectorsize 4096 -L "StellarchLinux" "${device}p2" || { stop_spinner; return 2; }; stop_spinner; }
+output "# Filesystems made successfully!" GREEN
+# <==============================================>
+<#> Filesystems Extras
+# <==============================================>
+#  Mount btrfs partition for creating subvolumes:
+# <==============================================>
+# Make (-m) any missing parent directories
+# <==============================================>
+output "~ Mounting BTRFS partition for subvolume creation..." YELLOW
+mount -m "${device}p2" /mnt || return 2
+output "# Partition mounted successfully!" GREEN
+# <==============================================>
+#  Creation of btrfs subvolumes:
+# <==============================================>
+output "~ Creating subvolumes for BTRFS partition..." YELLOW
+btrfs subvolume create /mnt/@stellarch || return 2 # Mount: /
+btrfs subvolume create /mnt/@home || return 2 # Mount: /home
+btrfs subvolume create /mnt/@root || return 2 # Mount: /root
+btrfs subvolume create /mnt/@cache || return 2 # Mount: /var/cache
+btrfs subvolume create /mnt/@tmp || return 2 # Mount: /var/tmp
+btrfs subvolume create /mnt/@log || return 2 # Mount: /var/log
+btrfs subvolume create /mnt/@snap || return 2 # Mount: /var/snap
+btrfs subvolume create /mnt/@swap || return 2 # Mount: /var/swap
+btrfs subvolume create /mnt/@srv || return 2 # Mount: /srv
+btrfs subvolume create /mnt/@shr || return 2 # Mount: /media/Share
+btrfs subvolume set-default /mnt/@shr || return 2 # When mounting the btrfs partition default to mounting the @shr subvolume
+output "# Subvolumes created successfully!" GREEN
+# <==============================================>
+#  Unmount btrfs partition:
+# <==============================================>
+output "~ Unmounting BTRFS partition with new subvolumes..." YELLOW
+umount /mnt || return 2
+output "# Partition unmounted successfully!" GREEN
+# <==============================================>
+<#> Mount Options
+# <==============================================>
+#  Mount options for the partitions:
+# <==============================================>
+# rw: Mount the partition in read-write mode
+# exec: Allow executing binaries in the partition
+# nodev: Don't allow device and special files in the partition
+# nosuid: Don't allow executable files to run with the permissions of the file's owner or group
+# async: Allow to perform write operations asynchronously
+# lazytime: Delays inode timestamp writes
+# nouser: Only the root is allowed to mount the filesystem
+# <==============================================>
+local mnt_opts_esp='rw,exec,nodev,nosuid,async,lazytime,nouser'
+# <==============================================>
+# rw: Mount the partition in read-write mode
+# exec: Allow executing binaries in the partition
+# dev: Allow device and special files in the partition
+# suid: Allow executable files to run with the permissions of the file's owner or group
+# async: Allow to perform write operations asynchronously
+# lazytime: Delays inode timestamp writes
+# nouser: Only the root is allowed to mount the filesystem
+# noautodefrag: Do not defrag as its a Flash Disk (SSDs or NVMes) and it breaks COW (Linux kernel versions < 3.9 or ≥ 3.14-rc2 as well as with Linux stable kernel versions ≥ 3.10.31, ≥ 3.12.12 or ≥ 3.13.4)
+# commit=60: Flush data to disk every 60 seconds as to improve troughput by sacrificing write security in case of unexpected shutdown
+# datacow: Enable data copy-on-write for newly created files
+# datasum: Enable data checksumming for newly created files
+# compress=zstd:1: Compress files with zstd at level 1 (optimal NVMe balance: strong space savings without bottlenecking PCIe 4.0 throughput)
+# space_cache=v2: Greatly improves performance when reading block group free space into memory. However, managing the space cache consumes some resources, including a small amount of disk space
+# discard=async: Enable asynchronous TRIM for the partition
+# thread_pool=8: Worker thread cap (optimal for 9900X to avoid cross-CCD context-switch overhead)
+# ssd: Specify that the device in use is an SSD in order to treat it accordingly
+# <==============================================>
+local mnt_opts_btrfs_root="rw,exec,dev,suid,async,lazytime,nouser,noautodefrag,commit=60,datacow,datasum,compress=zstd:1,space_cache=v2,discard=async,thread_pool=8,ssd"
+# <==============================================>
+# rw: Mount the partition in read-write mode
+# exec: Allow executing binaries in the partition
+# nodev: Don't allow device and special files in the partition
+# nosuid: Don't allow executable files to run with the permissions of the file's owner or group
+# async: Allow to perform write operations asynchronously
+# lazytime: Delays inode timestamp writes
+# noautodefrag: Do not autodefrag as it breaks COW on snapshots
+# commit=60: Flush data to disk every 60 seconds as to improve troughput by sacrificing write security in case of unexpected shutdown
+# datacow: Enable data copy-on-write for newly created files
+# datasum: Enable data checksumming for newly created files
+# compress=zstd:5: Compress files with zstd at level 5 (9900X easily saturates HDD bandwidth for better space savings)
+# space_cache=v2: Greatly improves performance when reading block group free space into memory. However, managing the space cache consumes some resources, including a small amount of disk space
+# nodiscard: Disable any type of TRIM for the partition
+# thread_pool=8: The number of worker threads to start
+# <==============================================>
+local mnt_opts_btrfs_ext="rw,exec,nodev,nosuid,async,lazytime,noautodefrag,commit=60,datacow,datasum,compress=zstd:5,space_cache=v2,nodiscard,thread_pool=8"
+# <==============================================>
+<#> Mount Partitions
+# <==============================================>
+output "~ Mounting ESP, BTRFS subvolumes, Backup disk and External disks..." YELLOW
+# <==============================================>
+#  Mount btrfs subvolumes to respective paths:
+# <==============================================>
+# Make (-m) any missing parent directories
+# <==============================================>
+# Use the specified mount options (-o)
+# <==============================================>
+mount -m "${device}p2" /mnt -o subvol='@stellarch',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/home -o subvol='@home',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/root -o subvol='@root',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/var/cache -o subvol='@cache',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/var/tmp -o subvol='@tmp',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/var/log -o subvol='@log',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/var/snap -o subvol='@snap',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/var/swap -o subvol='@swap',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/srv -o subvol='@srv',${mnt_opts_btrfs_root} || return 2
+mount -m "${device}p2" /mnt/media/Share -o subvol='@shr',${mnt_opts_btrfs_root} || return 2
+# <==============================================>
+#  Mount esp partition:
+# <==============================================>
+mount -m "${device}p1" /mnt/boot -o ${mnt_opts_esp} || return 2
+# <==============================================>
+#  Mount internal backup disk:
+# <==============================================>
+mount -m "${device_bk}" /mnt/var/bak -o ${mnt_opts_btrfs_ext},noexec,nouser || return 2
+# <==============================================>
+#  Mount external disks:
+# <==============================================>
+mount -m "${device_ex1}" "/mnt/media/$(lsblk -no LABEL "$device_ex1")" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
+mount -m "${device_ex2}" "/mnt/media/$(lsblk -no LABEL "$device_ex2")" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
+# <==============================================>
+output "# Mounted ESP, BTRFS subvolumes, Backup disk and External disks successfully!" GREEN
+# <==============================================>
+<#> Swapspace
+# <==============================================>
+output "~ Creating swapfile and setting swapspace..." YELLOW
+# <==============================================>
+#  Create & enable swapfile in btrfs:
+# <==============================================>
+mkdir -p /mnt/var/swap
+btrfs filesystem mkswapfile --size 16g --uuid clear /mnt/var/swap/swapfile || return 2
+swapon /mnt/var/swap/swapfile || return 2
+# <==============================================>
+output "# Swapfile created successfully!" GREEN
+# <==============================================>
+<#> Generate Fstab
+# <==============================================>
+output "~ Generating fstab for new system..." YELLOW
+# <==============================================>
+#  Generate the fstab for current mounts:
+# <==============================================>
+mkdir -p /mnt/etc || return 2
+genfstab -t PARTLABEL /mnt >> /mnt/etc/fstab || return 2
+# Update advanced mount options that mount does not relay to genfstab
+local devices=("$device_bk" "$device_ex1" "$device_ex2")
+for device in "${devices[@]}"; do
+    local content=$(awk -v plabel="$(blkid -s PARTLABEL -o value "$device")" -v opts="x-systemd.automount,x-systemd.device-timeout=8" '
+        {
+            if ($0 ~ /^PARTLABEL=/ && $1 ~ plabel"$") {
+                $4 = $4 "," opts;
+            } print $0;
+        }
+    ' /mnt/etc/fstab)
+    echo "$content" > /mnt/etc/fstab
+done
+# <==============================================>
+output "# Fstab generated successfully!" GREEN
+# <==============================================>
+<#> Arch Packages
+# <==============================================>
+#  System Packages:
+# <==============================================>
+# base: Arch base meta package
+# linux: Linux kernel
+# linux-headers: Linux kernel headers for dkms
+# linux-hardened: Linux hardened kernel
+# linux-hardened-headers: Linux hardened kernel headers for dkms
+# linux-firmware-amdgpu: Firmware files for Linux - Firmware for AMD Radeon GPUs
+# linux-firmware-mediatek: Firmware files for Linux - Firmware for MediaTek Wi-Fi 7 (MT7925)
+# linux-firmware-realtek: Firmware files for Linux - Firmware for Realtek 2.5GbE LAN
+# sudo: Controlled superuser access to system
+# man-pages: Utilities for accessing man pages
+# man-db: Utility for reading man pages
+# git: Git version control
+# posix: Metapackage providing the POSIX shell and utilities (XCU)
+# iwd: Internet Wireless Daemon
+# wireless-regdb: Central Regulatory Domain Database for Wi-Fi 7 country/channel compliance
+# openssh: SSH protocol implementation for remote login and file transfer
+# lm_sensors: User-space hardware monitoring tools (CPU/GPU/NVMe/motherboard sensors)
+# nftables: Packet filtering framework
+# iptables-nft: Packet filtering framework (nftables-backed iptables compatibility for docker)
+# <==============================================>
+sys_pkgs='base linux linux-headers linux-hardened linux-hardened-headers linux-firmware-amdgpu linux-firmware-mediatek linux-firmware-realtek sudo man-pages man-db git posix iwd wireless-regdb openssh lm_sensors nftables iptables-nft'
+# <==============================================>
+#  Boot Packages:
+# <==============================================>
+# efibootmgr: Utility for managing efi boot entries
+# amd-ucode: Microcode for AMD CPUs
+# mkinitcpio: Utility for creating initramfs images and UKIs
+# grub: GRand Unified Bootloader for booting
+# os-prober: Utility to detect other OSes on a set of drives
+# kexec-tools: Load another kernel from the currently running one
+# <==============================================>
+boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober kexec-tools'
+# <==============================================>
+#  Packages Packages:
+# <==============================================>
+# pacman-contrib: Provides utilities for managing the pacman environment
+# reflector: Updates the repository mirrors dynamically sorting and filtering them
+# namcap: Pacman package analyzer
+# base-devel: Utilities for building packages (includes gcc, make, etc.)
+# devtools: Tools for Arch Linux package maintainers
+# llvm: Compiler infrastructure
+# clang: C language family frontend for LLVM
+# lld: LLVM linker (required by makepkg.conf LD=ld.lld)
+# mold: High-speed modern linker
+# rust: Systems programming language and Cargo package manager
+# <==============================================>
+pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mold rust'
+# <==============================================>
+#  Disk Packages:
+# <==============================================>
+# nvme-cli: Userspace utilities for NVMes
+# hdparm: Userspace utilities for IDE disks
+# sdparm: Userspace utilities for SCSI disks
+# smartmontools. S.M.A.R.T disk control
+# unison: Bidirectional file synchronization tool
+# syncthing: Open Source Continuous Replication / Cluster Synchronization Thing
+# gocryptfs: FUSE encrypted filesystem
+# profile-sync-daemon: Tiny pseudo-daemon designed to manage browser profile(s) in tmpfs and to periodically sync back to the physical disc (HDD/SSD)
+# udisks2: Daemon, tools and libraries to access and manipulate disks, storage devices and technologies
+# fscrypt: Tool for managing Linux filesystem encryption
+# f2fs-tools: Tools for Flash-Friendly File System (F2FS)
+# ntfs-3g: NTFS filesystem driver and utilities
+# exfatprogs: ExFAT filesystem userspace utilities for the Linux Kernel exfat driver
+# dosfstools: DOS filesystem utilities
+# e2fsprogs: Ext2/3/4 filesystem utilities
+# udiskie: Removable disk automounter using udisks
+# <==============================================>
+disk_pkgs='nvme-cli hdparm sdparm smartmontools unison syncthing gocryptfs profile-sync-daemon udisks2 fscrypt f2fs-tools ntfs-3g exfatprogs dosfstools e2fsprogs udiskie'
+# <==============================================>
+#  BTRFS Packages:
+# <==============================================>
+# btrfs-progs: Userspace utilities for managing btrfs filesystems
+# btrbk: Btrfs backup utility that leverages btrfs capabilities
+# compsize: Calculate compression ratio of a set of files on Btrfs
+# bees: Best-Effort Extent-Same, a btrfs deduplicator daemon
+# <==============================================>
+btrfs_pkgs='btrfs-progs btrbk compsize bees'
+# <==============================================>
+#  AMD Packages:
+# <==============================================>
+# mesa: Open-source OpenGL and VA-API/VDPAU drivers for AMD GPUs
+# lib32-mesa: 32-bit Open-source OpenGL and VA-API/VDPAU drivers (Steam/Proton)
+# vulkan-radeon: RADV open-source Vulkan driver for AMD Radeon GPUs (RDNA 4 / GFX12)
+# lib32-vulkan-radeon: 32-bit RADV Vulkan driver (Steam/Proton)
+# vulkan-icd-loader: Vulkan Installable Client Driver (ICD) Loader
+# lib32-vulkan-icd-loader: 32-bit Vulkan ICD Loader
+# libva-utils: Intel/AMD VA-API verification utilities (vainfo)
+# <==============================================>
+amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils'
+# <==============================================>
+#  Audio Packages:
+# <==============================================>
+# pipewire: Provides a low-level multimedia framework
+# wireplumber: Session manager for pipewire
+# pipewire-audio: Provides an audio server
+# pipewire-alsa: Routes all applications using the ALSA API through pipewire
+# pipewire-pulse: Routes all applications using the pulseaudio API through pipewire
+# pipewire-jack: Routes all applications using the JACK API through pipewire
+# pavucontrol: Application to manage sound with pulseaudio
+# easyeffects: Pipewire effect plugins manager
+# calf: limiter, exciter, bass enhancer and others (dependency of easyeffects)
+# lsp-plugins-lv2: equalizer, compressor, delay, loudness (dependency of easyeffects)
+# libcanberra: simple abstract interface for playing event sounds
+# <==============================================>
+audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pipewire-pulse lib32-libpulse pipewire-jack pavucontrol easyeffects calf lsp-plugins-lv2 libcanberra'
+# <==============================================>
+#  Shell Packages:
+# <==============================================>
+# fish: Friendly Interactive SHell
+# fisher: Fish package manager
+# starship: Modern shell prompt
+# eza: Better ls
+# micro: Console text editor
+# moreutils: Utilities for the shell
+# fastfetch: Fetch general system information
+# cmatrix: Matrix animation in the terminal
+# lolcat: Give any text rainbow color
+# posix: Posix utilities
+# procps-ng: Utilities for monitoring your system and its processes
+# bat: Cat clone with syntax highlighting and Git integration
+# bat-extras: Extra utilities for bat, like batman
+# zoxide: Smarter cd
+# dateutils: Date and time utilities
+# ripgrep-all: Search tool that allows you to look for a regex in a multitude of file types
+# fzf: General-purpose command-line fuzzy finder
+# gdu: Fast disk usage analyzer
+# rsync: Fast incremental file transfer
+# fd: Faster, colorized alternative to find
+# expac: Pacman database extraction utility
+# prettyping: Ping wrapper with better format and colors
+# httrack: Download a World Wide Web site from the Internet to a local directory, building recursively all directories, getting HTML, images, and other files from the server to your computer
+# btop: System monitoring utility
+# cloc: Count lines of code
+# jq: Command-line JSON processor
+# yazi: Blazing fast terminal file manager written in Rust
+# github-cli: The GitHub CLI
+# unrar: The RAR uncompression program
+# zip, unzip: Compressor/Decompressor for creating and modifying zipfiles and for extracting and viewing files in .zip archives
+# imagemagick: An image viewing/manipulation program
+# bzip3: A better and stronger spiritual successor to BZip2
+# glow: Command-line markdown renderer
+# bandwhich: Terminal bandwidth utilization tool
+# croc: Easily and securely send things from one computer to another
+# pass: Stores, retrieves, generates, and synchronizes passwords securely
+# asciinema: Record and share terminal sessions
+# lazygit: Simple terminal UI for git commands
+# lazydocker: Simple terminal UI for docker and docker-compose
+# calcurse: Text-based personal calendar
+# yt-dlp: A youtube-dl fork with additional features and fixes
+# python-mutagen: An audio metadata tag reader and writer (yt-dlp dependency)
+# pyenv: Easily switch between multiple versions of Python
+# clamav: Anti-virus toolkit for Unix
+# docker: Pack, ship and run any application as a lightweight container
+# docker-compose: Fast, isolated development environments using Docker
+# docker-buildx: Docker CLI plugin for extended build capabilities with BuildKit (docker dependency)
+# git-lfs: Git extension for versioning large files
+# gum: A tool for glamorous shell scripts
+# img2pdf: Losslessly convert raster images to PDF
+# git-delta: Syntax-highlighting pager for git and diff output
+# git-absorb: Git commit --fixup, but automatic
+# entr: Run arbitrary commands when files change
+# atuin: Magical shell history
+# dash: POSIX-compliant shell used by Zhou scripts
+# impala: TUI for managing Wi-Fi via iwd
+# traceroute: Tracks the route taken by packets over an IP network
+# wget: Network utility to retrieve files from the web
+# 7zip: Official 7-Zip file archiver for extremely high compression
+# arch-audit: Package vulnerability auditor based on Arch Security Team data
+# inotify-tools: CLI tools for monitoring filesystem events via inotify
+# zerotier-one: Virtual Ethernet/mesh VPN
+# zopfli: High-ratio deflate/gzip compression library
+# inxi: Full-featured CLI system information tool
+# dmidecode: SMBIOS/DMI table reader (BIOS/motherboard/RAM slot info)
+# beep: PC speaker beeping program
+# nodejs: Evented I/O for V8 JavaScript
+# npm: JavaScript package manager
+# scrcpy: Display and control Android devices
+# nvtop: Interactive terminal GPU process and telemetry monitor (amdgpu/RX 9070)
+# <=========================>
+sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
+gdu rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
+calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop'
+# <==============================================>
+#  Desktop Packages:
+# <==============================================>
+# hyprland: Dynamic tiling Wayland compositor (Lua config)
+# hyprlock: Hyprland GPU-accelerated screen lock utility
+# hypridle: Hyprland idle management daemon
+# hyprsunset: Hyprland blue-light / gamma filter
+# hyprpicker: Hyprland wlroots/Wayland color picker
+# hyprpolkitagent: Polkit authentication agent for Hyprland
+# hyprtoolkit: Modern C++ Wayland-native GUI toolkit for Hypr ecosystem
+# hyprpm: Official plugin manager for Hyprland
+# hyprland-guiutils: Hyprland GUI utilities
+# xdg-desktop-portal: Portals to provide uniform access to features independent of desktops and toolkits
+# xdg-desktop-portal-hyprland: Hyprland xdg-desktop-portal backend
+# xdg-desktop-portal-gtk: Generic GTK xdg-desktop-portal backend (file chooser/settings fallback)
+# qt5-wayland: Wayland platform plugin for Qt5 applications
+# qt6-wayland: Wayland platform plugin for Qt6 applications
+# ironbar: Customizable Wayland GTK4 status bar
+# dunst: Lightweight notification daemon (Wayland native)
+# matugen: Material You dynamic color generation tool
+# awww: Efficient animated Wayland wallpaper daemon
+# wl-clipboard: Command-line Wayland clipboard utilities (wl-copy/wl-paste)
+# grim: Grab images from a Wayland compositor
+# slurp: Select a region in a Wayland compositor
+# satty: Modern Wayland screenshot annotation tool
+# cava: Console-based Audio Visualizer for ALSA/PipeWire
+# copyq: Clipboard manager with searchable and editable history
+# lemurs: Customizable TUI display/login manager written in Rust
+# xdg-utils: Command line tools that assist applications with a variety of desktop integration tasks
+# xdg-user-dirs: Implements the XDG User Dirs directory specification
+# accountsservice: D-Bus interface for user account query and manipulation
+# playerctl: Media player control utility
+# hicolor-icon-theme: Freedesktop.org Hicolor, thus default, icon theme
+# kvantum: SVG-based theme engine for Qt
+# polkit: Application-level toolkit for defining and handling the policy that allows unprivileged processes to speak to privileged processes
+# tk: Windowing toolkit for use with tcl (git dependency)
+# <==============================================>
+desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+qt5-wayland qt6-wayland ironbar dunst matugen awww wl-clipboard grim slurp satty cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk'
+# <==============================================>
+#  Font Packages:
+# <==============================================>
+# noto-fonts & ttf-iosevka-nerd: Personal fonts
+# woff2-font-awesome: Icons fonts
+# ttf-liberation: Free alternative to Microsoft Fonts
+# freetype2: Font rasterization library
+# <==============================================>
+font_pkgs='noto-fonts ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetype2'
+# <==============================================>
+#  Application Packages:
+# <==============================================>
+# rofi: Application launcher
+# thunar: File manager
+# gvfs: Gnome virtual file system (dependency of thunar)
+# gvfs-mtp: Gnome virtual file system for mtp (dependency of gvfs)
+# thunar-archive-plugin: Adds archive operations to the Thunar file context menus (dependency of thunar)
+# thunar-media-tags-plugin: Adds special features for media files to the Thunar File Manager (dependency of thunar)
+# tumbler: Thumbnail service implementing the thumbnail management D-Bus specification (dependency of thunar)
+# ffmpegthumbnailer: Used by tumbler to make video thumbnails (dependency of tumbler)
+# poppler-glib: Used by tumbler to make PDF thumbnails (dependency of tumbler)
+# meld: Compare files, directories and working copies
+# papers: Document viewer for PDF and other document formats aimed at the GNOME desktop
+# vlc: Multi-platform MPEG, VCD/DVD, and DivX player
+# vlc-plugins-all: Free and open source cross-platform multimedia player and framework - all plugins (dependency of vlc)!
+# smplayer: Media player with built-in codecs that can play virtually all video and audio formats
+# smplayer-skins: Skins for SMPlayer (dependency of smplayer)
+# smplayer-themes: Themes for SMPlayer (dependency of smplayer)
+# kitty: Terminal emulator
+# python-pygments: Syntax highlighting in kitty kitten diff (dependency of kitty)
+# qalculate-gtk: Graphical calculator suite
+# electron: Meta package providing the latest available stable Electron build
+# firefox: Web browser
+# firefox-ublock-origin: Efficient blocker add-on for various browsers. Fast, potent, and lean
+# firefox-decentraleyes: Local emulation of Content Delivery Network
+# firefox-dark-reader: Inverts brightness of web pages and aims to reduce eyestrain while browsing the web
+# torbrowser-launcher: Evasive web browser
+# chromium: Google chrome for testing html projects
+# profile-cleaner: Simple script to vacuum and reindex sqlite databases used by browsers
+# discord: Chat application
+# gimp: Image editing
+# inkscape: Vector graphics editor
+# audacity: Audio editor
+# obsidian: Note app
+# code: OSS Code editor
+# qbittorrent: Graphical bittorrent client
+# file-roller: Create and modify archives
+# libreoffice-fresh: Modern libreoffice suite
+# dbeaver: Free universal SQL Client for developers and database administrators (community edition)
+# handbrake: Multithreaded video transcoder
+# deskflow: Share one mouse and keyboard between multiple computers
+# gparted: A Partition Magic clone, frontend to GNU Parted
+# calibre: Ebook management application
+# shortwave: Internet radio player
+# geeqie: Lightweight image viewer
+# fbida: Few applications to display and elementary edit images: fbi, fbgs, ida, exiftran (dependency of geeqie)
+# librsvg: SVG rendering library (dependency of geeqie)
+# libwebp: WebP image codec library (dependency of geeqie)
+# newsflash: Feed reader application designed to complement an already existing web-based RSS reader account
+# komikku: Manga and comics reader for GNOME
+# pdfarranger: Helps merge or split PDF documents and rotate, crop and rearrange pages
+# img2pdf: Losslessly convert raster images to PDF (dependency of pdfarranger)
+# errands: Todo application for those who prefer simplicity
+# cartridges: Simple game launcher written in Python using GTK4 and Libadwaita
+# gnome-maps: Find places around the world
+# easytag: Simple application for viewing and editing tags in audio files
+# switcheroo: Convert between different image filetypes and resize them easily
+# decoder: QR code scanner and generator
+# cpu-x: A Free software that gathers information on CPU, motherboard and more
+# flowblade: Multitrack non-linear video editor
+# drawing: Drawing application for the GNOME desktop
+# remmina: Remote desktop client written in GTK+
+# freerdp: Free implementation of the Remote Desktop Protocol (RDP) (dependency of remmina)
+# libvncserver: Cross-platform C libraries that allow you to easily implement VNC server or client functionality (dependency of remmina)
+# gtk-vnc: VNC viewer widget for GTK (dependency of remmina)
+# catfish: Versatile file searching tool
+# gitg: GNOME GUI client to view git repositories
+# gpu-screen-recorder: Hardware-accelerated Wayland screen recorder
+# kolourpaint: Simple KDE paint application
+# mermaid-cli: Generate diagrams and images from Mermaid files
+# texlive-latex: Core TeX Live LaTeX distribution
+# texlive-binextra: TeX Live auxiliary CLI tools (latexmk, pdfcrop, etc.)
+# texlive-fontsrecommended: TeX Live recommended fonts
+# texlive-langspanish: TeX Live Spanish hyphenation and babel support
+# texlive-latexextra: TeX Live additional LaTeX packages and macros
+# texlive-fontsextra: TeX Live additional fonts
+# <==============================================>
+app_pkgs='rofi thunar gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin tumbler ffmpegthumbnailer poppler-glib meld
+papers vlc vlc-plugins-all smplayer smplayer-skins smplayer-themes kitty python-pygments qalculate-gtk electron firefox
+firefox-ublock-origin firefox-decentraleyes firefox-dark-reader torbrowser-launcher chromium profile-cleaner discord gimp inkscape
+audacity obsidian code qbittorrent file-roller libreoffice-fresh dbeaver handbrake deskflow gparted calibre shortwave geeqie fbida librsvg libwebp
+newsflash komikku pdfarranger img2pdf errands cartridges gnome-maps easytag switcheroo decoder cpu-x flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
+texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texlive-latexextra texlive-fontsextra'
+# <==============================================>
+#  Game Packages:
+# <==============================================>
+# lutris: Open Gaming Platform
+# gamemode: Feral gamemode for optimizing Linux system performance on demand
+# steam: Game distribution platform
+# lib32-systemd: For steam to be able to connect to its servers if using systemd-networkd
+# mangohud: A Vulkan and OpenGL overlay for monitoring FPS, temperatures, CPU/GPU load and more
+# gamescope: Valve micro-compositor for gaming (FSR, integer scaling, Wayland isolation)
+# dwarffortress: Fantasy colony/roguelike simulation game
+# <==============================================>
+game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud gamescope dwarffortress'
+# <==============================================>
+#  Bluetooth Packages:
+# <==============================================>
+# bluez: Provides the bluetooth protocol stack
+# bluez-utils: Usertime utilities for controlling bluetooth
+# blueman: Full featured bluetooth manager
+# <==============================================>
+bth_pkgs='bluez bluez-utils blueman'
+# <==============================================>
+#  Packages:
+# <==============================================>
+# pkgstats: Sends anonymous stats to arch devs on a weekly basis (systemd timer)
+# <==============================================>
+pkgs="$sys_pkgs $boot_pkgs $pkgs_pkgs $disk_pkgs $btrfs_pkgs $amd_pkgs $audio_pkgs $sh_pkgs $desktop_pkgs $font_pkgs $app_pkgs $game_pkgs $bth_pkgs pkgstats"
+# <==============================================>
+<#> Starter Packages
+# <==============================================>
+#  Install starter packages to new system:
+# <==============================================>
+output "~ Installing starter packages to new root..." YELLOW
+{ start_spinner "Installing packages with pacman"; pacman --sysroot /mnt -U ./starter/paru*.pkg.tar.* || { stop_spinner; return 2; }; stop_spinner; }
+output "# Starter packages installed successfully!" GREEN
+# <==============================================>
+<#> Local Packages
+# <==============================================>
+#  PKGBUILD Packages:
+# <==============================================>
+# linux-stellarch-vortex: The 'Stellarch Vortex' kernel and modules
+# orchis-gtk-theme: Flat Materia Gtk+ theme based on Elegant Design
+# orchis-kvantum-theme: Flat Materia Kvantum theme based on Elegant Design
+# amy-icon-theme: Amy dark icons for linux desktop
+# axolotl-music: Material 3 YouTube Music desktop client
+# xcursor-hacked: Hacked Serie X11 cursor themes, is a modification of the variation Hacked of Breeze Cursors by Ken Vermette
+# enchanted-sound-theme: Enchanted complete system sounds
+# cavasik: Audio visualizer based on CAVA
+# f3: Simple tool that tests flash cards capacity and performance to see if they live up to claimed specifications
+# hyperfluent-grub-theme: Fluent, modern, and clean GRUB theme
+# millennium: Millennium is an open-source low-code modding framework to create, manage and use themes/plugins for the desktop Steam Client without any low-level internal interaction or overhead
+# proton-ge: Compatibility tool for Steam Play based on Wine and additional components
+# tabmanager-extension: WebExtensions for restoring and saving window / tab states
+# trackma: A lightweight and simple program for updating and using lists on several media tracking websites
+# ttf-monoton: Monoton display font
+# ultimmc: Free, open source launcher and instance manager for Minecraft
+# ventoy-bin: A new bootable USB solution
+# <==============================================>
+pkgbuild_pkgs='linux-stellarch-vortex orchis-gtk-theme orchis-kvantum-theme
+amy-icon-theme axolotl-music xcursor-hacked enchanted-sound-theme cavasik f3 hyperfluent-grub-theme millennium
+proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
+# <==============================================>
+#  AUR Packages:
+# <==============================================>
+# hyprland-preview-share-picker-git: Hyprland screen-sharing picker with window and monitor previews
+# hyprflow: Workspace navigation plugin for Hyprland (Cover Flow style)
+# lact: Linux AMDGPU Control Tool (fan curves, power limits, and undervolting for RX 9070 via lactd)
+# omniclicker: Native Wayland/Qt6 GUI autoclicker (replacement for xclicker)
+# plots: A graph plotting app for GNOME
+# conjure: Magically transform your images.
+# gapless: Play your music elegantly (AKA: G4Music)
+# monophony: Linux app for streaming music from YouTube
+# pizarra-git: A free-hand vector drawing application with infinite canvas
+# jdownloader2: Download manager, written in Java, for one-click hosting sites like Rapidshare and MEGA. Uses its own updater
+# pdd: Tiny date, time diff calculator
+# popcorntime: Stream movies from torrents. Skip the downloads. Launch, click, watch
+# fotema: Photo gallery for Linux
+# edex-ui-bin: A cross-platform, customizable science fiction terminal emulator with advanced monitoring & touchscreen support
+# czkawka-cli: Multi functional app to find duplicates, empty folders, similar images etc.
+# pup: Command line tool for processing HTML
+# horcrux: Split your file into encrypted fragments so that you don't need to remember a passcode
+# repomix: Repomix (formerly Repopack) is a powerful tool that packs your entire repository into a single, AI-friendly file.
+# immich-server: Self-hosted photos and videos backup tool (server and web client)
+# immich-machine-learning: Machine learning server for the Immich photo management system (dependency of immich-server)
+# antigravity-cli: Agentic AI coding CLI companion
+# claude-code: Terminal-based agentic coding tool
+# heroic-games-launcher-bin: Open-source launcher for Epic, GOG, and Amazon Games
+# protontricks: Winetricks wrapper for Steam/Proton prefixes
+# <==============================================>
+aur_pkgs='hyprland-preview-share-picker-git hyprflow lact omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd popcorntime fotema edex-ui-bin czkawka-cli pup horcrux repomix immich-server immich-machine-learning antigravity-cli claude-code heroic-games-launcher-bin protontricks'
+# <==============================================>
+#  AUR PKGBUILDs Checksums:
+# <==============================================>
+aur_pkgs_cksms=(
+    '3d27dcdfe10fc22c4b7c578cc92afeb1daacdcca2720b359fcce80f8ac64d584'
+    '2856b98738587593d5ee6e086df2c61a3c5b649a71c1c62e140fe8ae340ba93c'
+    'effa4aadfe13a3fd482061aa85a540678bcb9148b307d698968410ed68f17e25'
+    '6a11fd442f3c21814900ab40c68605e8d3571c4b5a988fa37ff40496d0870cb0'
+    'f727b6610c46469ef91051152c27394e5f7bbb18e38c158bd0e033f3216c722c'
+    '3c510eec199a1449b6b5dc5caf93c821b8dd98d3d76041e3fa6615cdcda0a894'
+    '7786d13d2902c57400147080e0064b9a16dc42ebee022a7353ff242626a25b58'
+    '22b9a70ef0b3a8b2fe02cb8156aa8c8b22c8469350151b26557fc8da81562768'
+    'cdc1d3e348cc039166fa4436aea932c90c3273dabecd7992ad034e3aad10c456'
+    '99d756d8b15ee0f945a8ecf01997936789a193a16f393f2907da6eb9640c4e94'
+    'afc047e176bea34d813b5bdc9ecf9116bc79ac3e91de560454aae9d34aff1302'
+    '5b8e98768e8c2f2a622a3ff47379eb3728ceaba0640f67cce1869935eb128abc'
+    '7991a046e400b3e93adb33559d38a6927bd92560e2c89d966a562e742399fa4e'
+    '2113c64d50859f6235c760d34dddf939689a45cc23ec9408b50fc6b194539a48'
+    '55b52ef45c3111139ca634a7c51b1e935a3db57425a8a407844068f02686ec12'
+    'f6348937479f3c703d81d1fb2f617c34812256d69ff28ac0c7a902ac1c436f7a'
+    'e442681a5cff40f6716e9cde88b72ea6456d4400e1f0c7dcb84314ad7f6600b9'
+    '13496229ac51fb210849408b322c9837072555cb85910467384741a6d17a0b0d'
+    'c57ccfb8915b745f5d8bfff09c3759d95f79b7010c25514f4f5cc77b606f8405'
+    '8b3a4bfc573fde8fd9086a03f0f667bd0a22b12e3775ef31f9f1b484e9c2270f'
+    '08d304f05bf0dd5133d76cba4d79cfadddf176008f8b42daf85b9eafe6b68678'
+    '49632c3fdcb42651ba37491798be86411cf614b2031869d604f53ae78bc542bf'
+    'd7b9644f806317b568ecb070d2091da639e483444de81dbe11573a94df519fec'
+    '975c90169181166b99c94b54d69859b2f5eab081b7d79cf2f72610463fb5f72c'
+)
+# <==============================================>
+#  Packages:
+# <==============================================>
+pkgs="$pkgbuild_pkgs $aur_pkgs"
+# <==============================================>
+<#> PreHook sysroot
+# <==============================================>
+#  Purge mkinitcpio presets
+# <==============================================>
+rm -fr /mnt/etc/mkinitcpio.d/*
+# <==============================================>
+#  Mask mkinitcpio default preset gen hook (survives mkinitcpio upgrades)
+#  Note: We can do this because we have our own (92-mkinitcpio.hook)
+# <==============================================>
+rm -f /mnt/usr/share/libalpm/hooks/90-mkinitcpio-install.hook
+mkdir -p /mnt/etc/pacman.d/hooks
+ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook
+# <==============================================>
+#  Purge GRUB config files
+# <==============================================>
+for file in /mnt/etc/grub.d/*; do
+    # Except two files (00_header, 30_os-prober)
+    case "$(basename "${file,,}")" in
+        00_header) continue;;
+        30_os-prober) continue;;
+        *) rm -fr "$file";;
+    esac
+done
+# <==============================================>
+<#> Sysroot Permissions
+# <==============================================>
+#  All these overwrite default permissions of
+# <==============================================>
+#  --chown=root:root
+#  --chmod=D755,F644
+# <==============================================>
+#  Set permissions for sudoers file:
+# <==============================================>
+#  Sudoers file needs specific permissions or sudo
+#  might refuse to work, thus breaking the system
+# <==============================================>
+if [ -f "/mnt/etc/sudoers" ]; then
+    chmod -c 0440 /mnt/etc/sudoers || return 2
+fi
+# <==============================================>
+#  Set permissions for GRUB custom scripts:
+# <==============================================>
+#  grub-mkconfig ignores non-executable
+#  scripts inside /etc/grub.d/
+# <==============================================>
+if [ -d "/mnt/etc/grub.d" ]; then
+    chmod +x /mnt/etc/grub.d/*
+fi
+# <==============================================>
+#  Set permissions for local bin wrappers/scripts:
+# <==============================================>
+if [ -d "/mnt/usr/local/bin" ]; then
+    chmod 0755 /mnt/usr/local/bin/* || return 2
+fi
+# <==============================================>
+#  Set permissions for skel directory:
+# <==============================================>
+#  Make copied files permissions match the umask
+# <==============================================>
+if [ -d "/mnt/etc/skel" ]; then
+    chmod -R u=rwX,go= /mnt/etc/skel/* || return 2
+fi
+# <==============================================>
+#  Set permissions for .face file:
+# <==============================================>
+#  Make .face able to be read by anyone
+# <==============================================>
+if [ -f "/mnt/etc/skel/.face" ]; then
+    chmod -c 0704 /mnt/etc/skel/.face || return 2
+fi
+# <==============================================>
+#  Secure Polkit rules directory:
+# <==============================================>
+#  Arch Linux standard requires root:polkitd 0750
+# <==============================================>
+if [[ -d "/mnt/etc/polkit-1/rules.d" ]]; then
+    chown -R root:polkitd /mnt/etc/polkit-1/rules.d || return 2
+    chmod 0750 /mnt/etc/polkit-1/rules.d || return 2
+    chmod 0640 /mnt/etc/polkit-1/rules.d/* 2>/dev/null || true
+fi
+# <==============================================>
+#  Set permissions for executables:
+# <==============================================>
+#  Executables need execute permission
+# <==============================================>
+if [ -d "/mnt/usr/local/lib" ]; then
+    chmod +x /mnt/usr/local/lib/*
+fi
+# <==============================================>
+<#> PostHook sysroot
+# <==============================================>
+#  Calculate swapfile offset
+# <==============================================>
+#  Set blocksize 4096 (-b) for correct units -> critical!
+# <==============================================>
+offset="$(btrfs inspect-internal map-swapfile -r /mnt/var/swap/swapfile)"
+# Verify offset calculation
+if [[ ! "$offset" =~ ^[0-9]+$ ]]; then
+    output "Failed to calculate swapfile offset!" RED !
+    return 2
+fi
+# <==============================================>
+#  Set swapfile offset in cmdlines
+# <==============================================>
+for file in /mnt/etc/kernel/cmdline/*; do
+    sed -i "s/<<offset>>/${offset}/g" "$file"
+done
+# <==============================================>
+<#> PreHook chroot_software
+# <==============================================>
+#  Setup CachyOS znver4 optimized repositories:
+# <==============================================>
+output "~ Synchronizing CachyOS znver4 optimized packages..." YELLOW
+pacman --config <(sed '/^\[stellarch\]/,/^$/d' /etc/pacman.conf) -Syy --noconfirm || return 2
+pacman -Qqn | pacman --config <(sed '/^\[stellarch\]/,/^$/d' /etc/pacman.conf) -S --noconfirm - || return 2
+output "# CachyOS znver4 packages synchronized!" GREEN
+# <==============================================>
+<#> Install Local Packages
+# <==============================================>
+#  Check for 'Local Packages' flavor entry
+# <==============================================>
+if has_entry "$FLAVOR" 'Local Packages'; then
+    # Defer to flavor definition
+    eval "$(get_lines "$FLAVOR" 'Local Packages')"
+    # Set permissions for the build and local repo cache directories
+    # Bootstrap note: Before /var/cache/fusion/nova/stellarch.db exists on disk,
+    # initialize it with `paru -Ly` (and ensure /var/cache/fusion/nova is writable
+    # by your build user), or `pacman -Syu` will fail trying to sync a missing local DB.
+    mkdir -p /tmp/fusion /var/cache/fusion/{nova,clones,sources}
+    chown -R builder:builder /tmp/fusion /var/cache/fusion
+    if [[ ! -f /var/cache/fusion/nova/stellarch.db ]]; then
+        su - builder -c "paru -Ly" || return 2
+    fi
+    # Install them packages (--nochroot required inside unbooted arch-chroot)
+    output "~ Installing local and AUR packages to new root..." YELLOW
+    { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm $pkgs" || { stop_spinner; return 2; }; stop_spinner; }
+    # Remove builder's temporary GPG keyring so stellarch.sec.asc is not left in /tmp/fusion
+    rm -rf /tmp/fusion/.gnupg
+    output "# Local & AUR packages installed successfully!" GREEN
+fi
+# <==============================================>
+<#> Dependency Packages
+# <==============================================>
+pkgs='calf lsp-plugins-lv2 gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin
+tumbler ffmpegthumbnailer poppler-glib vlc-plugins-all smplayer-skins smplayer-themes python-pygments
+fbida librsvg libwebp img2pdf freerdp libvncserver gtk-vnc docker-buildx tk immich-machine-learning'
+# <==============================================>
+<#> PostHook chroot_software
+# <==============================================>
+#  Pre-link Millennium bootstrap for Steam (wisker)
+# <==============================================>
+if [[ -d /home/wisker && -f /usr/lib/millennium/libmillennium_bootstrap_x64.so ]]; then
+    runuser -u wisker -- mkdir -p /home/wisker/.local/share/Steam/ubuntu12_64 /home/wisker/.local/share/Steam/steamrt64 || return 2
+    runuser -u wisker -- ln -sf /usr/lib/millennium/libmillennium_bootstrap_x64.so /home/wisker/.local/share/Steam/ubuntu12_64/libXtst.so.6 || return 2
+    runuser -u wisker -- ln -sf /run/host/usr/lib/millennium/libmillennium_bootstrap_x64.so /home/wisker/.local/share/Steam/steamrt64/libXtst.so.6 || return 2
+fi
+# <==============================================>
+<#> Pull Assets
+# <==============================================>
+output "~ Bootstrapping Gityank system-level repositories..." YELLOW
+# <==============================================>
+#  Source Gityank system-level config from sysroot
+# <==============================================>
+source '/etc/gityank.conf'
+# <==============================================>
+#  Loop over all defined repositories
+# <==============================================>
+for name in "${!REPOS[@]}"; do
+    # Create directory
+    mkdir -p "${REPOS[$name]}"
+    # Clone git repository into destination
+    start_spinner "Cloning ${name} repository";
+    sudo -u "${OWNER[$name]}" git clone "${URL[$name]}" "${REPOS[$name]}" || { stop_spinner; output "\n> Failed to clone ${name} repository!" RED; return 2; }
+    stop_spinner; output "# Repository ${name} cloned successfully!" GREEN
+    # Set directory and file permissions if needed
+    [[ -n "${DMASK[$name]}" ]] && find "${REPOS[$name]}" -type d -exec chmod "${DMASK[$name]}" {} \;
+    [[ -n "${FMASK[$name]}" ]] && find "${REPOS[$name]}" -type f -exec chmod "${FMASK[$name]}" {} \;
+    # Run hook if any
+    if [[ -n "${HOOKS[$name]}" && "${HOOKS[$name]}" != "none" ]]; then
+        start_spinner "Running hook for ${name}";
+        eval "${HOOKS[$name]}" || { stop_spinner; output "\n> Failed to run hook for ${name}!" RED; return 2; }
+        stop_spinner; output "# Hook for ${name} ran successfully!" GREEN
+    fi
+done
+# <==============================================>
+output "# Gityank system-level repositories bootstrapped successfully!" GREEN
+# <==============================================>
+<#> Mkinitcpio
+# <==============================================>
+output "~ Generating UKIs for the system..." YELLOW
+# <==============================================>
+#  Create EFI directory to house efi binaries:
+# <==============================================>
+# Directory must exist to create boot images
+# <==============================================>
+mkdir -p /boot/EFI/Stellarch
+# <==============================================>
+#  Make the UKIs for booting up:
+# <==============================================>
+mkinitcpio -P || return 2
+# <==============================================>
+output "# UKIs generated successfully!" GREEN
+# <==============================================>
+<#> Boot Manager
+# <==============================================>
+output "~ Setting up Grub...!" YELLOW
+# <==============================================>
+#  Install UEFI Grub:
+# <==============================================>
+grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=Stellarch || return 2
+# <==============================================>
+#  Generate Grub's Config:
+# <==============================================>
+grub-mkconfig -o /boot/grub/grub.cfg || return 2
+# <==============================================>
+output "# Grub set up successfully!" GREEN
+# <==============================================>
+<#> EFI Boot Fallback
+# <==============================================>
+output "~ Creating fallback boot entry for the UKIs..." YELLOW
+# <==============================================>
+#  Create boot entry at default fallback location:
+# <==============================================>
+mkdir -p /boot/EFI/BOOT
+cp /boot/EFI/Stellarch/grubx64.efi /boot/EFI/BOOT/BOOTX64.EFI || return 2
+# <==============================================>
+output "# Fallback boot entry created successfully!" GREEN
+# <==============================================>
+<#> Groups
+# <==============================================>
+output "~ Creating control groups..." YELLOW
+# <==============================================>
+groupadd -f -g 1500 users || return 2
+groupadd -f -g 2000 sysop || return 2
+# <==============================================>
+output "# Control groups created successfully!" GREEN
+# <==============================================>
+<#> Users
+# <==============================================>
+output "~ Creating Wisker user..." YELLOW
+# <==============================================>
+useradd -m -u 2500 -U -G users,docker,gamemode,network,sysop,input wisker || return 2
+# <==============================================>
+output "# Wisker user created successfully!" GREEN
+# <==============================================>
+output "~ Creating builder user..." YELLOW
+# <==============================================>
+useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
+echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman -S *, /usr/bin/pacman -U *, /usr/bin/pacman -T *, /usr/bin/pacman -F *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *' > /etc/sudoers.d/builder
+chmod 0440 /etc/sudoers.d/builder
+# <==============================================>
+output "# Builder user created successfully!" GREEN
+# <==============================================>
+<#> Public Keys
+# <==============================================>
+#  Setup Pacman trust for local public keys
+# <==============================================>
+local keys_dir="$(get_line "$FLAVOR" 'Temp Directory')/keys"
+# <==============================================>
+output "~ Establishing Pacman GPG trust for local public keys..." YELLOW
+# <==============================================>
+# Define public keys to trust
+local pub_keys=('stellarch.pub.asc')
+# Loop through public keys
+for keyfile in "${pub_keys[@]}"; do
+    # Extract the key ID directly from the file
+    local key_id="$(gpg --show-keys --with-colons "${keys_dir}/${keyfile}" | awk -F: '$1 == "pub" {print $5}')"
+    # Check if we got the key id
+    if [[ -n "$key_id" ]]; then
+        # Add public key to pacman keyring
+        pacman-key --add "${keys_dir}/${keyfile}" || return 2
+        # Give public key ultimate trust
+        pacman-key --lsign-key "$key_id" || return 2
+        output "> Added '${keyfile}' key to Pacman keyring!" BLUE !
+    else
+        output "\n> Failed to extract KeyID from '${keyfile}' key!" RED !
+        return 2
+    fi
+done
+# <==============================================>
+# Trust CachyOS repository GPG key for znver4 packages
+pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com || return 2
+pacman-key --lsign-key F3B607488DB35A47 || return 2
+output "> Added CachyOS repository key to Pacman keyring!" BLUE !
+# <==============================================>
+output "# Pacman GPG trust established successfully!" GREEN
+# <==============================================>
+output "~ Establishing user GPG trust for local public keys..." YELLOW
+# <==============================================>
+# Define public keys to trust
+local pub_keys=('novacast.pub.asc' 'thewisker.pub.asc' 'aur<thewisker>.pub.asc')
+# Loop through public keys
+for keyfile in "${pub_keys[@]}"; do
+    # Extract key fingerprint directly from the file
+    local key_fp="$(gpg --show-keys --with-colons "${keys_dir}"/"${keyfile}" | awk -F: '/^fpr/ {print $10; exit}')"
+    # Import to GPG keyring
+    cat "${keys_dir}/${keyfile}" | su - wisker -c 'gpg --import' || return 2
+    # Give key ultimate trust, as if created in target system
+    echo "$key_fp"':6:' | su - wisker -c 'gpg --import-ownertrust' || return 2
+done
+# <==============================================>
+output "# User GPG trust established successfully!" GREEN
+# <==============================================>
+<#> Private Keys
+# <==============================================>
+#  Import private GPG Keys
+# <==============================================>
+local keys_dir="$(get_line "$FLAVOR" 'Temp Directory')/keys/priv"
+local passwds_file="${keys_dir}/.passwds"
+# <==============================================>
+output "~ Importing private GPG keys..." YELLOW
+# <==============================================>
+# Define private keys to import
+local priv_keys=('novacast.sec.asc' 'thewisker.sec.asc' 'aur<thewisker>.sec.asc')
+# Loop through private keys
+for keyfile in "${priv_keys[@]}"; do
+    # Extract key fingerprint directly from the file
+    local key_fp="$(gpg --show-keys --with-colons "${keys_dir}"/"${keyfile}" | awk -F: '/^fpr/ {print $10; exit}')"
+    # Check if a password exists for this key in the .passwds file
+    local key_pwd=''
+    if [[ -f "$passwds_file" ]]; then
+        # Parse password for the specific key matching exactly the filename
+        key_pwd="$(grep -m1 "^${keyfile}=" "$passwds_file" | cut -d= -f2-)"
+    fi
+    # Import to GPG keyring
+    if [[ -n "$key_pwd" ]]; then
+        # Create a secure temporary file for the loopback passphrase
+        local pwd_file="/tmp/gpg_pwd_${keyfile}"
+        echo -n "$key_pwd" > "$pwd_file" || { shred -uz "$pwd_file"; return 2; }
+        chmod 600 "$pwd_file" || { shred -uz "$pwd_file"; return 2; }
+        chown wisker:wisker "$pwd_file" || { shred -uz "$pwd_file"; return 2; }
+        # Import using loopback passphrase file
+        cat "${keys_dir}/${keyfile}" | su - wisker -c "gpg --batch --pinentry-mode loopback --passphrase-file '${pwd_file}' --import" || { shred -uz "$pwd_file"; return 2; }
+        # Securely shred the temporary password file
+        shred -uz "$pwd_file"
+    else
+        # Standard batch import for passwordless keys
+        cat "${keys_dir}/${keyfile}" | su - wisker -c 'gpg --batch --import' || return 2
+    fi
+    # Give key ultimate trust, as if created in target system
+    echo "$key_fp"':6:' | su - wisker -c 'gpg --import-ownertrust' || return 2
+done
+# <==============================================>
+# Import Stellarch signing key into builder's temporary keyring for bootstrap paru/makepkg signing
+# (cleaned up after Install Local Packages)
+# <==============================================>
+mkdir -p /tmp/fusion || return 2
+chown -R builder:builder /tmp/fusion || return 2
+local bld_key='stellarch.sec.asc'
+local bld_fp="$(gpg --show-keys --with-colons "${keys_dir}/${bld_key}" | awk -F: '/^fpr/ {print $10; exit}')"
+local bld_pwd=''
+if [[ -f "$passwds_file" ]]; then
+    bld_pwd="$(grep -m1 "^${bld_key}=" "$passwds_file" | cut -d= -f2-)"
+fi
+if [[ -n "$bld_pwd" ]]; then
+    local bld_pwd_file="/tmp/gpg_pwd_${bld_key}"
+    echo -n "$bld_pwd" > "$bld_pwd_file" || { shred -uz "$bld_pwd_file"; return 2; }
+    chmod 600 "$bld_pwd_file" || { shred -uz "$bld_pwd_file"; return 2; }
+    chown builder:builder "$bld_pwd_file" || { shred -uz "$bld_pwd_file"; return 2; }
+    cat "${keys_dir}/${bld_key}" | su - builder -c "gpg --batch --pinentry-mode loopback --passphrase-file '${bld_pwd_file}' --import" || { shred -uz "$bld_pwd_file"; return 2; }
+    shred -uz "$bld_pwd_file"
+else
+    cat "${keys_dir}/${bld_key}" | su - builder -c 'gpg --batch --import' || return 2
+fi
+echo "$bld_fp"':6:' | su - builder -c 'gpg --import-ownertrust' || return 2
+# <==============================================>
+# Securely shred the passwords file from the chroot environment
+# <==============================================>
+if [[ -f "$passwds_file" ]]; then
+    shred -uz "$passwds_file" || return 2
+fi
+# <==============================================>
+output "# Private GPG keys imported successfully!" GREEN
+# <==============================================>
+output "~ Copying private GPG Stellarch key..." YELLOW
+# <==============================================>
+mkdir -p "/var/local/fusion/keys" || return 2
+cp "${keys_dir}/stellarch.sec.asc" /var/local/fusion/keys || return 2
+# Give strict permissions to wisker so he can, with fusion script,
+# import key to builder user's volatile home directory (/tmp/fusion)
+chown -R wisker:wisker /var/local/fusion/keys || return 2
+chmod -R u=rX,go= /var/local/fusion/keys || return 2
+# <==============================================>
+output "# Private GPG Stellarch key copied successfully!" GREEN
+# <==============================================>
+<#> PreHook chroot_services
+# <==============================================>
+output "~ Setting up fscrypt on root partition..." YELLOW
+# <==============================================>
+fscrypt setup --quiet || return 2
+# <==============================================>
+output "# Fscrypt set up on root partition successfully!" GREEN
+# <==============================================>
+output "~ Creating bees hash file..." YELLOW
+# <==============================================>
+mkdir -p /.beeshome
+truncate -s 1g /.beeshome/beeshash.dat || return 2
+chmod 700 /.beeshome/beeshash.dat || return 2
+# <==============================================>
+output "# Bees hash file created successfully!" GREEN
+# <==============================================>
+<#> User Services
+# <==============================================>
+# Mask this service, if present, as to not use it
+systemctl --global mask at-spi-dbus-bus.service || true
+# Enable atuin socket for starting its sync service on demand
+systemctl --global enable atuin.socket || return 2
+# Enable psd user unit for all users for syncing profiles (ej. firefox, chromium)
+systemctl --global enable psd.service || return 2
+# Enable xdg-user-dirs-update for all users updating XDG-User directories on boot
+systemctl --global enable xdg-user-dirs-update.service || return 2
+# <==============================================>
+# Enable optimus user timer for all users for optimizing the system for users
+systemctl --global enable optimus@daily.timer || return 2
+# Enable profile-cleaner user timer for all users for optimizing profiles (ej. firefox, chromium, tor-browser)
+systemctl --global enable profile-cleaner@monthly.timer || return 2
+# <==============================================>
+<#> System Services
+# <==============================================>
+# Mask this service, if present, as to not use it
+systemctl mask upower.service || true
+# Mask this service, if present, as to not use it
+systemctl mask ldconfig.service || true # Not needed if only using pacman
+# <==============================================>
+# Enable pkgstats timer for sending anonymous package usage
+systemctl enable pkgstats.timer || return 2
+# Enable beesd timers for weekly deduplication
+systemctl enable beesd@-.timer || return 2
+systemctl enable beesd@media-Zero.timer || return 2
+systemctl enable beesd@media-Desperanze.timer || return 2
+# Enable btrfs scrub timers for monthly checksum validation
+systemctl enable btrfs-scrub@-.timer || return 2
+systemctl enable btrfs-scrub@var-bak.timer || return 2
+systemctl enable btrfs-scrub@media-Zero.timer || return 2
+systemctl enable btrfs-scrub@media-Desperanze.timer || return 2
+# Enable btrfs defrag timers for monthly defragmentation
+systemctl enable btrfs-defrag@media-Zero.timer || return 2
+systemctl enable btrfs-defrag@media-Desperanze.timer || return 2
+# Enable btrbk backup timer for making backups every hour
+systemctl enable btrbk@1h.timer || return 2
+# Enable btrbk prune timer for ensuring we prune from time to time
+systemctl enable btrbk-prune@1w.timer || return 2
+# Enable optimus system timer for optimizing the system
+systemctl enable optimus@daily.timer || return 2
+# <==============================================>
+# Enable docke socket for autostarting when needed
+systemctl enable docker.socket || return 2
+# Enable grub-fbk to update GRUB fallback bootloader (grubx64.efi -> bootx64.efi) on shutdown
+systemctl enable grub-fbk.service || return 2
+# Enable failsafe-reset to reset GRUB boot_counter after a successful boot
+systemctl enable failsafe-reset.service || return 2
+# Enable lemurs as the display/session manager (aliases display-manager.service on tty2)
+systemctl enable lemurs.service || return 2
+# Enable bluetooth for having bluetooth capabilites
+systemctl enable bluetooth.service || return 2
+# Enable iwd for Wi-Fi 7 wireless network management
+systemctl enable iwd.service || return 2
+# Enable lactd for AMD RX 9070 power limits, undervolting, and fan curves
+systemctl enable lactd.service || return 2
+# Enable systemd-{networkd, resolved} for network connection and resolution
+systemctl enable systemd-networkd.service || return 2
+systemctl enable systemd-resolved.service || return 2
+# Enable timesync daemon for time synchronization
+systemctl enable systemd-timesyncd.service || return 2
+# Enable canberra-system-bootup for having bootup, shutdown and reboot sounds using canberra
+systemctl enable canberra-system-bootup.service || return 2
+# Enable reflector weekly timer on boot after network-online.target is reached to update mirrorlist
+systemctl enable systemd-networkd-wait-online.service || return 2
+systemctl enable reflector.timer || return 2 # Needs systemd-networkd-wait-online.service enabled
+# Enable nftables service for packet filtering
+systemctl enable nftables.service
+# <==============================================>
+# Compile system-wide dconf defaults (including blueman notification-daemon=true)
+dconf update || return 2
+# <==============================================>
+<#> PostHook chroot_services
+# <==============================================>
+#  Symlink for using systemd-resolved:
+# <==============================================>
+# Must be done after install as we lose the
+# ability to resolve dns in chroot otherwise
+# <==============================================>
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf || return 2
+# <==============================================>
+<#> Clean
+# <==============================================>
+#  Swapoff swapfile:
+# <==============================================>
+swapoff /mnt/var/swap/swapfile
+# <==============================================>
+#  Securely shred original passwords file
+# <==============================================>
+if [[ -f './keys/priv/.passwds' ]]; then
+    shred -uz './keys/priv/.passwds'
+fi
+# <==============================================>
+#  Securely shred private keys in target system
+# <==============================================>
+local keys_dir="/mnt$(get_line "$FLAVOR" 'Temp Directory')/keys/priv"
+# <==============================================>
+# Enable nullglob so unmatched globs return empty
+shopt -s nullglob
+# Get private keys to shred
+local priv_keys=("${keys_dir}"/*.sec.asc)
+# Revert nullglob to default behavior
+shopt -u nullglob
+# Loop through private keys found
+for keyfile in "${priv_keys[@]}"; do
+    shred -uz "$keyfile"
+done
+# <==============================================>
+<#> END
+# <==============================================>
