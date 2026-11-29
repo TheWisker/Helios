@@ -8,7 +8,7 @@ Private keys put in this directory will be automatically imported to the target 
 
 Here, specific private keys required by each flavour to work as intended will be outlined to serve as a reminder as they must be manually copied from secure storage before flavour installation.
 
-### Stellarch\<Joy\>
+### Stellarch\<Vortex\>
 
 Needs at least:
 

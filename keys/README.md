@@ -8,7 +8,7 @@ Public keys put in this directory will be automatically trusted by the target sy
 
 Here, specific public keys required by each flavour to work as intended will be outlined to serve as a reminder.
 
-### Stellarch\<Joy\>
+### Stellarch\<Vortex\>
 
 Needs at least:
 
