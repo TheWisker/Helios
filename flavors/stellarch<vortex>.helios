@@ -312,9 +312,7 @@ output "# Fstab generated successfully!" GREEN
 # <==============================================>
 # base: Arch base meta package
 # linux: Linux kernel
-# linux-headers: Linux kernel headers for dkms
 # linux-hardened: Linux hardened kernel
-# linux-hardened-headers: Linux hardened kernel headers for dkms
 # linux-firmware-amdgpu: Firmware files for Linux - Firmware for AMD Radeon GPUs
 # linux-firmware-mediatek: Firmware files for Linux - Firmware for MediaTek Wi-Fi 7 (MT7925)
 # linux-firmware-realtek: Firmware files for Linux - Firmware for Realtek 2.5GbE LAN
@@ -330,7 +328,7 @@ output "# Fstab generated successfully!" GREEN
 # nftables: Packet filtering framework
 # iptables-nft: Packet filtering framework (nftables-backed iptables compatibility for docker)
 # <==============================================>
-sys_pkgs='base linux linux-headers linux-hardened linux-hardened-headers linux-firmware-amdgpu linux-firmware-mediatek linux-firmware-realtek sudo man-pages man-db git posix iwd wireless-regdb openssh lm_sensors nftables iptables-nft'
+sys_pkgs='base linux linux-hardened linux-firmware-amdgpu linux-firmware-mediatek linux-firmware-realtek sudo man-pages man-db git posix iwd wireless-regdb openssh lm_sensors nftables iptables-nft'
 # <==============================================>
 #  Boot Packages:
 # <==============================================>
@@ -339,9 +337,8 @@ sys_pkgs='base linux linux-headers linux-hardened linux-hardened-headers linux-f
 # mkinitcpio: Utility for creating initramfs images and UKIs
 # grub: GRand Unified Bootloader for booting
 # os-prober: Utility to detect other OSes on a set of drives
-# kexec-tools: Load another kernel from the currently running one
 # <==============================================>
-boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober kexec-tools'
+boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober'
 # <==============================================>
 #  Packages Packages:
 # <==============================================>
@@ -355,8 +352,11 @@ boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober kexec-tools'
 # lld: LLVM linker (required by makepkg.conf LD=ld.lld)
 # mold: High-speed modern linker
 # rust: Systems programming language and Cargo package manager
+# squashfs-tools: Tools for squashfs, a highly compressed read-only filesystem (ISO/image building)
+# libisoburn: Frontend for libraries libburn and libisofs (ISO creation/burning)
+# arch-install-scripts: Scripts to aid in installing Arch Linux (arch-chroot, genfstab, pacstrap)
 # <==============================================>
-pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mold rust'
+pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mold rust squashfs-tools libisoburn arch-install-scripts'
 # <==============================================>
 #  Disk Packages:
 # <==============================================>
@@ -397,8 +397,10 @@ btrfs_pkgs='btrfs-progs btrbk compsize bees'
 # vulkan-icd-loader: Vulkan Installable Client Driver (ICD) Loader
 # lib32-vulkan-icd-loader: 32-bit Vulkan ICD Loader
 # libva-utils: Intel/AMD VA-API verification utilities (vainfo)
+# vulkan-tools: Vulkan Utilities and Tools (vulkaninfo, vkcube)
+# amdgpu_top: Tool to display AMDGPU usage
 # <==============================================>
-amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils'
+amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top'
 # <==============================================>
 #  Audio Packages:
 # <==============================================>
@@ -409,12 +411,9 @@ amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader li
 # pipewire-pulse: Routes all applications using the pulseaudio API through pipewire
 # pipewire-jack: Routes all applications using the JACK API through pipewire
 # pavucontrol: Application to manage sound with pulseaudio
-# easyeffects: Pipewire effect plugins manager
-# calf: limiter, exciter, bass enhancer and others (dependency of easyeffects)
-# lsp-plugins-lv2: equalizer, compressor, delay, loudness (dependency of easyeffects)
 # libcanberra: simple abstract interface for playing event sounds
 # <==============================================>
-audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pipewire-pulse lib32-libpulse pipewire-jack pavucontrol easyeffects calf lsp-plugins-lv2 libcanberra'
+audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pipewire-pulse lib32-libpulse pipewire-jack pavucontrol libcanberra'
 # <==============================================>
 #  Shell Packages:
 # <==============================================>
@@ -435,7 +434,6 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # dateutils: Date and time utilities
 # ripgrep-all: Search tool that allows you to look for a regex in a multitude of file types
 # fzf: General-purpose command-line fuzzy finder
-# gdu: Fast disk usage analyzer
 # rsync: Fast incremental file transfer
 # fd: Faster, colorized alternative to find
 # expac: Pacman database extraction utility
@@ -488,10 +486,11 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # npm: JavaScript package manager
 # scrcpy: Display and control Android devices
 # nvtop: Interactive terminal GPU process and telemetry monitor (amdgpu/RX 9070)
+# memtester: A userspace utility for testing the memory subsystem for faults
 # <=========================>
 sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
-gdu rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
-calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop'
+rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
+calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester'
 # <==============================================>
 #  Desktop Packages:
 # <==============================================>
@@ -528,9 +527,12 @@ calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx 
 # kvantum: SVG-based theme engine for Qt
 # polkit: Application-level toolkit for defining and handling the policy that allows unprivileged processes to speak to privileged processes
 # tk: Windowing toolkit for use with tcl (git dependency)
+# qt5ct: Qt5 Configuration Utility
+# qt6ct: Qt6 Configuration Utility
+# wev: Tool for debugging Wayland events (Wayland equivalent of xev)
 # <==============================================>
 desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-qt5-wayland qt6-wayland ironbar dunst matugen awww wl-clipboard grim slurp satty cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk'
+qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk'
 # <==============================================>
 #  Font Packages:
 # <==============================================>
@@ -570,7 +572,6 @@ font_pkgs='noto-fonts ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetyp
 # torbrowser-launcher: Evasive web browser
 # chromium: Google chrome for testing html projects
 # profile-cleaner: Simple script to vacuum and reindex sqlite databases used by browsers
-# discord: Chat application
 # gimp: Image editing
 # inkscape: Vector graphics editor
 # audacity: Audio editor
@@ -617,12 +618,13 @@ font_pkgs='noto-fonts ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetyp
 # texlive-langspanish: TeX Live Spanish hyphenation and babel support
 # texlive-latexextra: TeX Live additional LaTeX packages and macros
 # texlive-fontsextra: TeX Live additional fonts
+# occt: All-in-One stability test, benchmark and monitoring tool
 # <==============================================>
 app_pkgs='rofi thunar gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin tumbler ffmpegthumbnailer poppler-glib meld
 papers vlc vlc-plugins-all smplayer smplayer-skins smplayer-themes kitty python-pygments qalculate-gtk electron firefox
-firefox-ublock-origin firefox-decentraleyes firefox-dark-reader torbrowser-launcher chromium profile-cleaner discord gimp inkscape
+firefox-ublock-origin firefox-decentraleyes firefox-dark-reader torbrowser-launcher chromium profile-cleaner gimp inkscape
 audacity obsidian code qbittorrent file-roller libreoffice-fresh dbeaver handbrake deskflow gparted calibre shortwave geeqie fbida librsvg libwebp
-newsflash komikku pdfarranger img2pdf errands cartridges gnome-maps easytag switcheroo decoder cpu-x flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
+newsflash komikku pdfarranger img2pdf errands cartridges gnome-maps easytag switcheroo decoder cpu-x occt flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
 texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texlive-latexextra texlive-fontsextra'
 # <==============================================>
 #  Game Packages:
@@ -632,10 +634,11 @@ texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texl
 # steam: Game distribution platform
 # lib32-systemd: For steam to be able to connect to its servers if using systemd-networkd
 # mangohud: A Vulkan and OpenGL overlay for monitoring FPS, temperatures, CPU/GPU load and more
+# goverlay: GUI for managing MangoHud, vkBasalt and ReplaySorcery
 # gamescope: Valve micro-compositor for gaming (FSR, integer scaling, Wayland isolation)
 # dwarffortress: Fantasy colony/roguelike simulation game
 # <==============================================>
-game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud gamescope dwarffortress'
+game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud goverlay gamescope dwarffortress'
 # <==============================================>
 #  Bluetooth Packages:
 # <==============================================>
@@ -705,14 +708,17 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # pup: Command line tool for processing HTML
 # horcrux: Split your file into encrypted fragments so that you don't need to remember a passcode
 # repomix: Repomix (formerly Repopack) is a powerful tool that packs your entire repository into a single, AI-friendly file.
-# immich-server: Self-hosted photos and videos backup tool (server and web client)
-# immich-machine-learning: Machine learning server for the Immich photo management system (dependency of immich-server)
 # antigravity-cli: Agentic AI coding CLI companion
 # claude-code: Terminal-based agentic coding tool
 # heroic-games-launcher-bin: Open-source launcher for Epic, GOG, and Amazon Games
 # protontricks: Winetricks wrapper for Steam/Proton prefixes
+# hyprprop-git: xprop for Hyprland
+# btdu: Sampling disk usage analyzer for Btrfs
+# vesktop: Cross-platform Discord client with Vencord and Wayland support
+# vkbasalt: A Vulkan post processing layer for Linux
+# lib32-vkbasalt: A Vulkan post processing layer for Linux (32-bit)
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow lact omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd popcorntime fotema edex-ui-bin czkawka-cli pup horcrux repomix immich-server immich-machine-learning antigravity-cli claude-code heroic-games-launcher-bin protontricks'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow lact omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd popcorntime fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin protontricks hyprprop-git btdu vesktop vkbasalt lib32-vkbasalt'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -735,12 +741,15 @@ aur_pkgs_cksms=(
     'f6348937479f3c703d81d1fb2f617c34812256d69ff28ac0c7a902ac1c436f7a'
     'e442681a5cff40f6716e9cde88b72ea6456d4400e1f0c7dcb84314ad7f6600b9'
     '13496229ac51fb210849408b322c9837072555cb85910467384741a6d17a0b0d'
-    'c57ccfb8915b745f5d8bfff09c3759d95f79b7010c25514f4f5cc77b606f8405'
-    '8b3a4bfc573fde8fd9086a03f0f667bd0a22b12e3775ef31f9f1b484e9c2270f'
     '08d304f05bf0dd5133d76cba4d79cfadddf176008f8b42daf85b9eafe6b68678'
     '49632c3fdcb42651ba37491798be86411cf614b2031869d604f53ae78bc542bf'
     'd7b9644f806317b568ecb070d2091da639e483444de81dbe11573a94df519fec'
     '975c90169181166b99c94b54d69859b2f5eab081b7d79cf2f72610463fb5f72c'
+    '7cf279335d9646464ef38fd532c8e0411124778425c91afca9e9e052778a5969'
+    'fdb27281db37f5618847d909c9cf3c2ce782c8797383144e583cf98c4abc24fd'
+    '8df7cf998dfe2e07e810c2bfa70e330c26e196812eb6e07a58f23272118b8462'
+    '6c1856d3da6eedf834f8f2a275dc20d74da822d46427f5e2aa507cb9e2df29d3'
+    'c4964dde6271b3f10ca65715376f52df514f9a40b0648ed20211adf5d3444154'
 )
 # <==============================================>
 #  Packages:
@@ -890,9 +899,9 @@ fi
 # <==============================================>
 <#> Dependency Packages
 # <==============================================>
-pkgs='calf lsp-plugins-lv2 gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin
+pkgs='gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin
 tumbler ffmpegthumbnailer poppler-glib vlc-plugins-all smplayer-skins smplayer-themes python-pygments
-fbida librsvg libwebp img2pdf freerdp libvncserver gtk-vnc docker-buildx tk immich-machine-learning'
+fbida librsvg libwebp img2pdf freerdp libvncserver gtk-vnc docker-buildx tk'
 # <==============================================>
 <#> PostHook chroot_software
 # <==============================================>
