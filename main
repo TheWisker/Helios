@@ -126,7 +126,7 @@ chroot_system() {
 #  Connect to Wi-Fi using .wifipwd (ssid=password)
 # <==============================================>
 connect_wifi() {
-    local iface="" wifi_ssid="" wifi_pass="" dev
+    local iface="" wifi_ssid="" wifi_pass="" dev attempt
     # Find first wireless interface
     for dev in /sys/class/net/*/wireless; do
         [[ -d "$dev" ]] || continue
@@ -150,7 +150,19 @@ connect_wifi() {
         output "Failed to connect to Wi-Fi '${wifi_ssid}'!" YELLOW
         return 1
     }
-    return 0
+
+    # Verify connectivity (3 attempts with delay for DHCP/DNS) and remove .wifipwd once online
+    for attempt in 1 2 3; do
+        sleep 3
+        if ping -c 1 -W 3 archlinux.org &>/dev/null; then
+            rm -f "./.wifipwd"
+            output "Connected to Wi-Fi (${wifi_ssid})!" GREEN
+            return 0
+        fi
+    done
+
+    output "Wi-Fi '${wifi_ssid}' did not pass connectivity check; keeping .wifipwd." YELLOW
+    return 1
 }
 # <==============================================>
 #  [Sequential] Helios:
