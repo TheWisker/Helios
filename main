@@ -44,29 +44,39 @@ FLAVOR=""
 #  Prompt user for flavor
 # <==============================================>
 get_flavor() {
-    local flavor name
+    local flavor name choice
+    local -a flavors=()
     # Print flavors
     output "Available Flavors:" BLUE
     # Loop trough flavor definitions
     for flavor in ./flavors/*.helios; do
-        # Get name
+        [[ -f "$flavor" ]] || continue
+        # Get name and store in indexed list
         name="$(basename "$flavor" .helios)"
-        # Print flavor name
-        output "> $(get_line "$name" "Name") - $(get_line "$name" "Version")" BLUE !
+        flavors+=("$name")
+        # Print flavor index and name
+        output "> [${#flavors[@]}] $(get_line "$name" "Name") - $(get_line "$name" "Version")" BLUE !
         # Print flavor description
         output "=> $(get_line "$name" "Description")" BLUE !
     done
+    if [[ ${#flavors[@]} -eq 0 ]]; then
+        output "No flavors found in ./flavors!" RED
+        return 1
+    fi
     # Loop infinitely
     while true; do
-        # Read flavor
-        input flavor "Flavor: " BLUE
-        # Check if flavor is valid
-        [[ -f "./flavors/${flavor}.helios" ]] && break
+        # Read flavor number or name
+        input choice "Flavor: " BLUE
+        if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#flavors[@]} )); then
+            FLAVOR="${flavors[$((choice - 1))]}"
+            break
+        elif [[ -f "./flavors/${choice}.helios" ]]; then
+            FLAVOR="$choice"
+            break
+        fi
         # Warn invalid flavor
-        output "Invalid flavor '${flavor}'!" YELLOW
+        output "Invalid flavor '${choice}'!" YELLOW
     done
-    # Set result
-    FLAVOR=$flavor
     return 0
 }
 # <==============================================>
