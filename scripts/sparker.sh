@@ -595,11 +595,17 @@ install() {
 	# Stop external logging
 	unlog
 	# Execute internal install procedure (preserve failure exit code across unlog)
-    arch-chroot /mnt /bin/bash -c "if log \"$logfile_in\"; then chroot_locales && chroot_users && chroot_keys && chroot_software && chroot_boot && chroot_services; rc=\$?; unlog; else rc=1; fi; exit \$rc" || { output "Installation Aborted: Internal Installation Failed!" RED; clean; return 1; }
-	# Move internal log outside
-	mv "/mnt/${logfile_in}" "${logfile_in}"
+	local chroot_rc=0
+    arch-chroot /mnt /bin/bash -c "if log \"$logfile_in\"; then chroot_locales && chroot_users && chroot_keys && chroot_software && chroot_boot && chroot_services; rc=\$?; unlog; else rc=1; fi; exit \$rc" || chroot_rc=$?
+	# Move internal log outside even on failure so diagnostics are preserved
+	[[ -f "/mnt/${logfile_in}" ]] && mv "/mnt/${logfile_in}" "${logfile_in}"
 	# Start logging again
 	log "$logfile_out"
+	if (( chroot_rc != 0 )); then
+		output "Installation Aborted: Internal Installation Failed!" RED
+		clean
+		return 1
+	fi
 	# Remove flavors from new root
 	rm -fr /mnt/flavors
 	# Stage Flag
