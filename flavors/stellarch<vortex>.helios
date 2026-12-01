@@ -327,8 +327,10 @@ output "# Fstab generated successfully!" GREEN
 # lm_sensors: User-space hardware monitoring tools (CPU/GPU/NVMe/motherboard sensors)
 # nftables: Packet filtering framework
 # iptables-nft: Packet filtering framework (nftables-backed iptables compatibility for docker)
+# usbutils: A collection of USB tools to query connected USB devices (lsusb)
+# hwdata: Hardware identification databases (fastfetch dependency)
 # <==============================================>
-sys_pkgs='base linux linux-hardened linux-firmware-amdgpu linux-firmware-mediatek linux-firmware-realtek sudo man-pages man-db git posix iwd wireless-regdb openssh lm_sensors nftables iptables-nft'
+sys_pkgs='base linux linux-hardened linux-firmware-amdgpu linux-firmware-mediatek linux-firmware-realtek sudo man-pages man-db git posix iwd wireless-regdb openssh lm_sensors nftables iptables-nft usbutils hwdata'
 # <==============================================>
 #  Boot Packages:
 # <==============================================>
@@ -399,8 +401,10 @@ btrfs_pkgs='btrfs-progs btrbk compsize bees'
 # libva-utils: Intel/AMD VA-API verification utilities (vainfo)
 # vulkan-tools: Vulkan Utilities and Tools (vulkaninfo, vkcube)
 # amdgpu_top: Tool to display AMDGPU usage
+# rocm-smi-lib: ROCm System Management Interface library (AMD GPU telemetry in btop)
+# mesa-utils: Essential Mesa utilities (glxinfo, glxgears)
 # <==============================================>
-amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top'
+amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top rocm-smi-lib mesa-utils'
 # <==============================================>
 #  Audio Packages:
 # <==============================================>
@@ -487,10 +491,15 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # scrcpy: Display and control Android devices
 # nvtop: Interactive terminal GPU process and telemetry monitor (amdgpu/RX 9070)
 # memtester: A userspace utility for testing the memory subsystem for faults
+# poppler: PDF rendering library and tools (yazi dependency)
+# ripgrep: Line-oriented search tool (yazi dependency)
+# resvg: SVG rendering library and CLI tool (yazi dependency)
+# qrencode: C library for encoding data in a QR Code symbol (pass dependency)
+# pigz: Parallel implementation of the gzip file format (docker dependency)
 # <=========================>
 sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
 rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
-calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester'
+calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
 # <==============================================>
 #  Desktop Packages:
 # <==============================================>
@@ -620,13 +629,18 @@ font_pkgs='noto-fonts ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetyp
 # texlive-latexextra: TeX Live additional LaTeX packages and macros
 # texlive-fontsextra: TeX Live additional fonts
 # occt: All-in-One stability test, benchmark and monitoring tool
+# ffmpeg: Complete solution to record, convert and stream audio and video
+# libopenraw: Library for decoding RAW files (tumbler dependency)
+# libgepub: GObject based library for handling and rendering epub documents (tumbler dependency)
+# libgsf: Extensible I/O abstraction library for structured file formats (tumbler dependency)
+# libsecret: Library for storing and retrieving passwords and other secrets (remmina/git dependency)
 # <==============================================>
 app_pkgs='rofi thunar gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin tumbler ffmpegthumbnailer poppler-glib meld
 papers vlc vlc-plugins-all smplayer smplayer-skins smplayer-themes kitty python-pygments qalculate-gtk electron firefox
 firefox-ublock-origin firefox-decentraleyes firefox-dark-reader torbrowser-launcher chromium profile-cleaner gimp inkscape
 audacity obsidian code qbittorrent file-roller libreoffice-fresh dbeaver handbrake deskflow gparted calibre shortwave geeqie fbida librsvg libwebp
 newsflash komikku pdfarranger img2pdf errands cartridges gnome-maps easytag switcheroo decoder cpu-x occt flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
-texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texlive-latexextra texlive-fontsextra'
+texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texlive-latexextra texlive-fontsextra ffmpeg libopenraw libgepub libgsf libsecret'
 # <==============================================>
 #  Game Packages:
 # <==============================================>
@@ -638,8 +652,20 @@ texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texl
 # goverlay: GUI for managing MangoHud, vkBasalt and ReplaySorcery
 # gamescope: Valve micro-compositor for gaming (FSR, integer scaling, Wayland isolation)
 # dwarffortress: Fantasy colony/roguelike simulation game
+# wine: A compatibility layer for running Windows programs
+# vkd3d: Direct3D 12 to Vulkan translation library
+# lib32-vkd3d: Direct3D 12 to Vulkan translation library (32-bit)
+# ntsync-autoload: NTSync kernel module autoload (steam dependency)
+# umu-launcher: Unified launcher for Windows games on Linux (lutris dependency)
+# lib32-gnutls: Secure transport layer library (32-bit, lutris dependency)
+# wine-mono: Wine's built-in replacement for .NET Framework (wine dependency)
+# wine-gecko: Wine's built-in replacement for Internet Explorer (wine dependency)
+# gst-plugins-base: Multimedia graph framework - base plugins (wine dependency)
+# gst-plugins-good: Multimedia graph framework - good plugins (wine dependency)
+# gst-plugins-bad: Multimedia graph framework - bad plugins (wine dependency)
+# gst-plugins-ugly: Multimedia graph framework - ugly plugins (wine dependency)
 # <==============================================>
-game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud goverlay gamescope dwarffortress'
+game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud goverlay gamescope dwarffortress wine vkd3d lib32-vkd3d ntsync-autoload umu-launcher lib32-gnutls wine-mono wine-gecko gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly'
 # <==============================================>
 #  Bluetooth Packages:
 # <==============================================>
@@ -902,7 +928,9 @@ fi
 # <==============================================>
 pkgs='gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plugin
 tumbler ffmpegthumbnailer poppler-glib vlc-plugins-all smplayer-skins smplayer-themes python-pygments
-fbida librsvg libwebp img2pdf freerdp libvncserver gtk-vnc docker-buildx tk'
+fbida librsvg libwebp img2pdf freerdp libvncserver gtk-vnc docker-buildx tk
+ntsync-autoload umu-launcher lib32-gnutls wine-mono wine-gecko gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly
+poppler ripgrep resvg hwdata qrencode pigz libopenraw libgepub libgsf libsecret'
 # <==============================================>
 <#> PostHook chroot_software
 # <==============================================>
