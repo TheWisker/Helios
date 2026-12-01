@@ -19,20 +19,20 @@
 # <====================================================>
 has_entry() {
     local flavor="$1" entry="$2"
-    grep -q "<#> ${entry}" "./flavors/${flavor}.helios"
+    grep -qx "<#> ${entry}" "./flavors/${flavor}.helios"
 }
 # <====================================================>
 #  Gets a line from a key entry
 # <====================================================>
 get_line() {
     local flavor="$1" entry="$2"
-    echo "$(cat "./flavors/${flavor}.helios" | grep -m 1 "<#> ${entry}" | awk -F '<-#->' '{print $2}' | xargs)"
+    echo "$(grep -m 1 "^<#> ${entry} <-#->" "./flavors/${flavor}.helios" | awk -F '<-#->' '{print $2}' | xargs)"
 }
 # <====================================================>
 #  Gets all lines from a code entry
 # <====================================================>
 get_lines() {
     local flavor="$1" entry="$2"
-    sed -n '/^<#> '"${entry}"'/,/^<#>/{//!p}' "./flavors/${flavor}.helios"
+    sed -n '/^<#> '"${entry}"'$/,/^<#>/{//!p}' "./flavors/${flavor}.helios"
 }
 # <====================================================>

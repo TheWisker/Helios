@@ -61,7 +61,7 @@ output "$ This action will erase all data on the device '${device}'!" RED
 input confirm ">> Do you still wish to proceed? [y/N]: " CYAN
 if [ ! "${confirm,,}" = "y" ]; then
     output "Installation aborted!" RED !
-    exit 0
+    return 2
 fi
 # <==============================================>
 #  Command to discard all device blocks:
@@ -266,8 +266,12 @@ mount -m "${device_bk}" /mnt/var/bak -o ${mnt_opts_btrfs_ext},noexec,nouser || r
 # <==============================================>
 #  Mount external disks:
 # <==============================================>
-mount -m "${device_ex1}" "/mnt/media/$(lsblk -no LABEL "$device_ex1")" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
-mount -m "${device_ex2}" "/mnt/media/$(lsblk -no LABEL "$device_ex2")" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
+local ex1_label ex2_label
+ex1_label="$(lsblk -dno LABEL "$device_ex1")"
+ex2_label="$(lsblk -dno LABEL "$device_ex2")"
+[[ -n "$ex1_label" && -n "$ex2_label" ]] || { output "External partition missing filesystem label!" RED !; return 2; }
+mount -m "${device_ex1}" "/mnt/media/${ex1_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
+mount -m "${device_ex2}" "/mnt/media/${ex2_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
 # <==============================================>
 output "# Mounted ESP, BTRFS subvolumes, Backup disk and External disks successfully!" GREEN
 # <==============================================>
@@ -292,15 +296,17 @@ output "~ Generating fstab for new system..." YELLOW
 mkdir -p /mnt/etc || return 2
 genfstab -t PARTLABEL /mnt >> /mnt/etc/fstab || return 2
 # Update advanced mount options that mount does not relay to genfstab
-local devices=("$device_bk" "$device_ex1" "$device_ex2")
-for device in "${devices[@]}"; do
-    local content=$(awk -v plabel="$(blkid -s PARTLABEL -o value "$device")" -v opts="x-systemd.automount,x-systemd.device-timeout=8" '
+local dev plabel content
+for dev in "$device_bk" "$device_ex1" "$device_ex2"; do
+    plabel="$(blkid -s PARTLABEL -o value "$dev")"
+    [[ -n "$plabel" ]] || continue
+    content="$(awk -v plabel="PARTLABEL=${plabel}" -v opts="x-systemd.automount,x-systemd.device-timeout=8" '
         {
-            if ($0 ~ /^PARTLABEL=/ && $1 ~ plabel"$") {
+            if ($1 == plabel) {
                 $4 = $4 "," opts;
             } print $0;
         }
-    ' /mnt/etc/fstab)
+    ' /mnt/etc/fstab)"
     echo "$content" > /mnt/etc/fstab
 done
 # <==============================================>
@@ -845,6 +851,10 @@ fi
 if [ -d "/mnt/etc/skel" ]; then
     chmod -R u=rwX,go= /mnt/etc/skel/* || return 2
 fi
+# Restore execute permission on skel helper scripts (stripped by sysroot rsync)
+if [ -f "/mnt/etc/skel/verify_kernel.sh" ]; then
+    chmod 0700 /mnt/etc/skel/verify_kernel.sh || return 2
+fi
 # <==============================================>
 #  Set permissions for .face file:
 # <==============================================>
@@ -953,6 +963,10 @@ source '/etc/gityank.conf'
 #  Loop over all defined repositories
 # <==============================================>
 for name in "${!REPOS[@]}"; do
+    # Remove non-git bootstrap directory (e.g., temporary Nebula packages) before cloning
+    if [[ -d "${REPOS[$name]}" && ! -d "${REPOS[$name]}/.git" ]]; then
+        rm -rf "${REPOS[$name]}"
+    fi
     # Create directory
     mkdir -p "${REPOS[$name]}"
     # Clone git repository into destination
@@ -1255,7 +1269,7 @@ systemctl enable canberra-system-bootup.service || return 2
 systemctl enable systemd-networkd-wait-online.service || return 2
 systemctl enable reflector.timer || return 2 # Needs systemd-networkd-wait-online.service enabled
 # Enable nftables service for packet filtering
-systemctl enable nftables.service
+systemctl enable nftables.service || return 2
 # <==============================================>
 # Compile system-wide dconf defaults (including blueman notification-daemon=true)
 dconf update || return 2
@@ -1275,9 +1289,9 @@ ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf || return 2
 # <==============================================>
 swapoff /mnt/var/swap/swapfile
 # <==============================================>
-#  Securely shred original passwords file
+#  Securely shred original passwords file (only if installation mounted /mnt)
 # <==============================================>
-if [[ -f './keys/priv/.passwds' ]]; then
+if mountpoint -q /mnt && [[ -f './keys/priv/.passwds' ]]; then
     shred -uz './keys/priv/.passwds'
 fi
 # <==============================================>

@@ -38,26 +38,31 @@ logfile_out="./helios.out.log"
 #  Decorate a function to check for flavor hooks
 # <==========================================================>
 hooker() {
-	local func="$1"
-    # Rename the original function
-    eval "_${func}() { $func \"\$@\"; }"
+	local func="$1" body
+    # Copy the original function body under _${func} to avoid recursive lookup
+    body="$(declare -f "$func" | tail -n +2)"
+    eval "_${func}() ${body}"
     # Wrap the original function with its same name
-    eval "${func}"'() {
+    eval "${func}() {
+		local rc=0
 		# Defer to flavor definition
-		if has_entry "$FLAVOR" "PreHook ${func}"; then
-			output "Executing ${func} PreHook..." YELLOW
-			eval "$(get_lines "$FLAVOR" "PreHook ${func}")"
-			output "${func} PreHook executed successfully..." GREEN
+		if has_entry \"\$FLAVOR\" \"PreHook ${func}\"; then
+			output \"Executing ${func} PreHook...\" YELLOW
+			eval \"\$(get_lines \"\$FLAVOR\" \"PreHook ${func}\")\"
+			output \"${func} PreHook executed successfully...\" GREEN
 		fi
-		# Execute original function
-        _'"${func}"' \"\$@\"
+		# Execute original function and abort before PostHook on failure
+		_${func} \"\$@\"
+		rc=\$?
+		(( rc != 0 )) && return \$rc
 		# Defer to flavor definition
-		if has_entry "$FLAVOR" "PostHook ${func}"; then
-			output "Executing ${func} PostHook..." YELLOW
-			eval "$(get_lines "$FLAVOR" "PostHook ${func}")"
-			output "${func} PostHook executed successfully..." GREEN
+		if has_entry \"\$FLAVOR\" \"PostHook ${func}\"; then
+			output \"Executing ${func} PostHook...\" YELLOW
+			eval \"\$(get_lines \"\$FLAVOR\" \"PostHook ${func}\")\"
+			output \"${func} PostHook executed successfully...\" GREEN
 		fi
-    }'
+		return \$rc
+    }"
 }
 # <==========================================================>
 #  Check EFI capabilities and current mode
@@ -202,12 +207,10 @@ software() {
 	# <==========================================================>
 	#  Install packages to new root:
 	# <==========================================================>
-	# Initialize (-K) an empty pacman keyring
-	# <==========================================================>
-	# Avoid (-M) copying the host’s mirrorlist
+	# Initialize (-K) an empty pacman keyring and copy host's reflector mirrorlist
 	# <==========================================================>
     output "~ Starting packages installation to new root..." YELLOW
-	{ start_spinner "Installing packages using pacstrap"; pacstrap -KM /mnt $pkgs || { stop_spinner; return 2; }; stop_spinner; }
+	{ start_spinner "Installing packages using pacstrap"; pacstrap -K /mnt $pkgs || { stop_spinner; return 2; }; stop_spinner; }
     output "# Packages installed successfully!" GREEN
 
 	# Check for flavor entry
@@ -579,16 +582,16 @@ install() {
     (check_efi && check_net) || { output "Installation Aborted: Some checks failed!" RED; clean; return 1; }
 	# Stage Flag
 	output "<< External Installation Stage >>" BLUE
-	# Execute external install procedure
-    (device_fs && software && sysroot) || { output "Installation Aborted: External Installation Failed!" RED; clean; return 1; }
+	# Execute external install procedure in current shell so exports and return codes propagate
+    { device_fs && software && sysroot; } || { output "Installation Aborted: External Installation Failed!" RED; clean; return 1; }
 	# Stage Flag
 	output "<< Internal Installation Stage >>" BLUE
 	# Copy flavors to new root
 	cp -r ./flavors /mnt
 	# Stop external logging
 	unlog
-	# Execute internal install procedure
-    arch-chroot /mnt /bin/bash -c "log \"$logfile_in\" && chroot_locales && chroot_users && chroot_keys && chroot_software && chroot_boot && chroot_services; unlog" || { output "Installation Aborted: Internal Installation Failed!" RED; clean; return 1; }
+	# Execute internal install procedure (preserve failure exit code across unlog)
+    arch-chroot /mnt /bin/bash -c "if log \"$logfile_in\"; then chroot_locales && chroot_users && chroot_keys && chroot_software && chroot_boot && chroot_services; rc=\$?; unlog; else rc=1; fi; exit \$rc" || { output "Installation Aborted: Internal Installation Failed!" RED; clean; return 1; }
 	# Move internal log outside
 	mv "/mnt/${logfile_in}" "${logfile_in}"
 	# Start logging again
@@ -638,10 +641,13 @@ done
 #  Exporting symbols used inside arch-chroot
 #  is required as everything runs in a subshell
 # <==========================================================>
+export -f _color
 export -f log
 export -f unlog
 export -f input
 export -f output
+export -f start_spinner
+export -f stop_spinner
 export -f get_line
 export -f get_lines
 export -f has_entry

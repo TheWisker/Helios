@@ -15,7 +15,7 @@
 # <==========================================>
 #  [Variables] Separator & Colors
 # <==========================================>
-SEPBAR="<================================================>"
+export SEPBAR="<================================================>"
 # <==========================================>
 declare -A COLORS
 # <==========================================>
@@ -30,6 +30,22 @@ COLORS[CYAN]='\033[1;36m'
 COLORS[WHITE]='\033[1;37m'
 # <==========================================>
 #  [Functional] Inout:
+# <==========================================>
+#  Resolve ANSI color code (works across chroot/subshells where assoc arrays don't export)
+# <==========================================>
+_color () {
+	case "$1" in
+		OFF)    printf '\033[0m';;
+		BLACK)  printf '\033[1;30m';;
+		RED)    printf '\033[1;31m';;
+		GREEN)  printf '\033[1;32m';;
+		YELLOW) printf '\033[1;33m';;
+		BLUE)   printf '\033[1;34m';;
+		PURPLE) printf '\033[1;35m';;
+		CYAN)   printf '\033[1;36m';;
+		WHITE)  printf '\033[1;37m';;
+	esac
+}
 # <==========================================>
 #  Enable log
 # <==========================================>
@@ -49,7 +65,7 @@ unlog () {
 # <==========================================>
 input () {
 	local var="$1" prompt="$2" color="$3" sep="$4"
-	echo -ne "${COLORS[$color]}${prompt}${COLORS[OFF]}" | tee /dev/fd/3
+	echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
 	read -r "$var"
 	[[ "$sep" != "!" ]] && output "$SEPBAR" CYAN !
 	return 0
@@ -60,9 +76,9 @@ input () {
 output () {
     local prompt="$1" color="$2" sep="$3" clean="$4"
 	if [[ "$clean" != "!" ]]; then
-		echo -e "${COLORS[$color]}${prompt}${COLORS[OFF]}" | tee /dev/fd/3
+		echo -e "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
 	else
-		echo -ne "${COLORS[$color]}${prompt}${COLORS[OFF]}" | tee /dev/fd/3
+		echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
 	fi
 	[[ "$sep" != "!" ]] && output "$SEPBAR" CYAN !
 	return 0
@@ -74,11 +90,15 @@ start_spinner() {
     local op="$1"
     # Stop it if already running
     stop_spinner || return 1
-    # Start spinner
+    # Save caller traps so spinner cleanup restores instead of wiping them
+    _SPINNER_PREV_TRAPS="$(trap -p EXIT INT TERM)"
+    # Start spinner directly to /dev/tty so animation frames don't pollute log files
     (
         while true; do
             for sp in / - \\ \|; do
-                output "\r${op}... ${sp} " BLUE ! !
+                if [[ -w /dev/tty ]]; then
+                    printf '%b\r%s... %s %b' "$(_color BLUE)" "$op" "$sp" "$(_color OFF)" > /dev/tty 2>/dev/null || true
+                fi
                 sleep 0.1
             done
         done
@@ -98,16 +118,19 @@ start_spinner() {
 stop_spinner() {
     # Check if running
     [[ $SPINNER_RUNNING -eq 1 ]] || return 0
-    # Stop spinner
-    kill "$SPINNER_PID" &>/dev/null || return 1
-    # Wait for it to finish
-    wait "$SPINNER_PID" &>/dev/null
-    # Clean spinner line
-    output "\r                                                \r" OFF ! !
-    # Remove cleanup trap
-    trap - EXIT INT TERM
-    # Mark it as inactive
+    # Stop spinner (ignore already-exited PID so state always resets)
+    kill "$SPINNER_PID" &>/dev/null || true
+    wait "$SPINNER_PID" &>/dev/null || true
+    # Clean spinner line on console
+    if [[ -w /dev/tty ]]; then
+        printf '\r                                                \r' > /dev/tty 2>/dev/null || true
+    fi
+    # Mark it as inactive before restoring traps
     SPINNER_RUNNING=0
+    # Restore previous traps
+    trap - EXIT INT TERM
+    [[ -n "$_SPINNER_PREV_TRAPS" ]] && eval "$_SPINNER_PREV_TRAPS"
+    _SPINNER_PREV_TRAPS=""
     # On success
     return 0
 }

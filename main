@@ -98,7 +98,7 @@ install_system() {
 mount_system() {
     get_flavor
     # Execute mount
-    mount "$FLAVOR" || return 1
+    mount_flavor "$FLAVOR" || return 1
     # Pause until key is pressed
 	input pause ">> Press *Enter* to continue..." CYAN
 
@@ -111,13 +111,13 @@ mount_system() {
 chroot_system() {
     get_flavor
     # Execute mount
-    mount "$FLAVOR" || return 1
+    mount_flavor "$FLAVOR" || return 1
     # Chroot to flavor
     arch-chroot /mnt
     # Pause until key is pressed
 	input pause ">> Press *Enter* to continue..." CYAN
     # Execute unmount
-    unmount
+    unmount_flavor
 
     clear
     return 0
