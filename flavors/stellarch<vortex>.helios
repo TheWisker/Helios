@@ -860,7 +860,7 @@ fi
 #  Make copied files permissions match the umask
 # <==============================================>
 if [ -d "/mnt/etc/skel" ]; then
-    chmod -R u=rwX,go= /mnt/etc/skel/* || return 2
+    find /mnt/etc/skel -mindepth 1 \( -type d -o -type f \) -exec chmod u=rwX,go= {} + || return 2
 fi
 # Restore execute permission on skel helper scripts (stripped by sysroot rsync)
 if [ -f "/mnt/etc/skel/verify_kernel.sh" ]; then
