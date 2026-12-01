@@ -65,7 +65,7 @@ unlog () {
 # <==========================================>
 input () {
 	local var="$1" prompt="$2" color="$3" sep="$4"
-	echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
+	echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee -a /dev/fd/3
 	read -r "$var"
 	[[ "$sep" != "!" ]] && output "$SEPBAR" CYAN !
 	return 0
@@ -76,9 +76,9 @@ input () {
 output () {
     local prompt="$1" color="$2" sep="$3" clean="$4"
 	if [[ "$clean" != "!" ]]; then
-		echo -e "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
+		echo -e "$(_color "$color")${prompt}$(_color OFF)" | tee -a /dev/fd/3
 	else
-		echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee /dev/fd/3
+		echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee -a /dev/fd/3
 	fi
 	[[ "$sep" != "!" ]] && output "$SEPBAR" CYAN !
 	return 0
