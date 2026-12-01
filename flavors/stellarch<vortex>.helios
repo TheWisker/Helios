@@ -703,7 +703,7 @@ pkgs="$sys_pkgs $boot_pkgs $pkgs_pkgs $disk_pkgs $btrfs_pkgs $amd_pkgs $audio_pk
 #  Install starter packages to new system:
 # <==============================================>
 output "~ Installing starter packages to new root..." YELLOW
-{ start_spinner "Installing packages with pacman"; pacman --sysroot /mnt -U ./starter/paru*.pkg.tar.* || { stop_spinner; return 2; }; stop_spinner; }
+{ start_spinner "Installing packages with pacman"; pacman --sysroot /mnt -U --noconfirm ./starter/paru*.pkg.tar.* || { stop_spinner; return 2; }; stop_spinner; }
 output "# Starter packages installed successfully!" GREEN
 # <==============================================>
 <#> Local Packages
