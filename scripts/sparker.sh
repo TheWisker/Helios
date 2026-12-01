@@ -207,6 +207,10 @@ software() {
 	# <==========================================================>
 	#  Install packages to new root:
 	# <==========================================================>
+	# Ensure [multilib] is enabled on host for lib32/multilib packages
+	if grep -q '^#\[multilib\]' /etc/pacman.conf; then
+		sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf || return 2
+	fi
 	# Initialize (-K) an empty pacman keyring and copy host's reflector mirrorlist
 	# <==========================================================>
     output "~ Starting packages installation to new root..." YELLOW
