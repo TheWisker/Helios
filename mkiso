@@ -199,9 +199,11 @@ customize_rootfs() {
     # Bind-mount rootfs to itself so arch-chroot and pacman CheckSpace see a real mountpoint
     sudo mount --bind "$rootfs" "$rootfs" || return 1
 
-    output "Installing micro, btop, git, fish..." BLUE
+    output "Initializing pacman keyring and installing micro, btop, git, fish..." BLUE
+    sudo arch-chroot "$rootfs" pacman-key --init || return 1
+    sudo arch-chroot "$rootfs" pacman-key --populate archlinux || return 1
     sudo arch-chroot "$rootfs" pacman -Sy --needed --noconfirm micro btop git fish || return 1
-    sudo rm -rf "$rootfs/var/cache/pacman/pkg/"* || return 1
+    sudo rm -rf "$rootfs/var/cache/pacman/pkg/"* "$rootfs/etc/pacman.d/gnupg" || return 1
 
     output "Configuring es keymap and fish default shell..." BLUE
     echo "KEYMAP=es" | sudo tee "$rootfs/etc/vconsole.conf" >/dev/null || return 1
@@ -272,39 +274,30 @@ EOF
 repack_iso() {
     local iso_dir="$WORKDIR/iso"
     local rootfs="$WORKDIR/rootfs"
-    local isolinux_bin isohdpfx_bin efiboot_img boot_cat volid
+    local -a boot_args=()
+    local boot_str
 
     output "Rebuilding airootfs.sfs..." BLUE
-    sudo rm -f "$iso_dir/arch/x86_64/airootfs.sfs" "$iso_dir/arch/x86_64/airootfs.sfs.sha512"
+    sudo rm -f "$iso_dir/arch/x86_64/airootfs.sfs" \
+        "$iso_dir/arch/x86_64/airootfs.sfs.sha512" \
+        "$iso_dir/arch/x86_64/airootfs.sfs.cms.sig"
     sudo mksquashfs "$rootfs" "$iso_dir/arch/x86_64/airootfs.sfs" -comp zstd -noappend || return 1
     (cd "$iso_dir/arch/x86_64" && sha512sum airootfs.sfs > airootfs.sfs.sha512) || return 1
 
-    # Detect boot images dynamically from extracted ISO
-    isolinux_bin="$(cd "$iso_dir" && find . -name "isolinux.bin" -print -quit | sed 's|^\./||')"
-    isohdpfx_bin="$(cd "$iso_dir" && find . -name "isohdpfx.bin" -print -quit | sed 's|^\./||')"
-    efiboot_img="$(cd "$iso_dir" && find . -name "efiboot.img" -print -quit | sed 's|^\./||')"
-    boot_cat="$(dirname "$isolinux_bin")/boot.cat"
-    volid="$(xorriso -indev "$WORKDIR/${ISO_NAME}" -pvd_info 2>/dev/null | awk -F': ' '/Volume Id/{print $2}' | xargs)"
-
-    if [[ -z "$isolinux_bin" || -z "$isohdpfx_bin" || -z "$efiboot_img" ]]; then
-        output "Failed to locate BIOS/UEFI boot images in extracted ISO!" RED
+    # Replay exact BIOS/UEFI El-Torito, hybrid GPT and volume metadata from original ISO
+    boot_str="$(xorriso -indev "$WORKDIR/${ISO_NAME}" -report_el_torito as_mkisofs 2>/dev/null | tr '\n' ' ')"
+    if [[ -z "$boot_str" ]]; then
+        output "Failed to extract boot configuration from original ISO!" RED
         return 1
     fi
+    eval "boot_args=(${boot_str})"
 
     output "Repacking bootable ISO -> ${OUTPUT_ISO}..." BLUE
     rm -f "$OUTPUT_ISO"
     xorriso -as mkisofs \
+        "${boot_args[@]}" \
         -iso-level 3 \
         -full-iso9660-filenames \
-        -volid "${volid:-HELIOS_ARCH}" \
-        -eltorito-boot "$isolinux_bin" \
-        -eltorito-catalog "$boot_cat" \
-        -no-emul-boot -boot-load-size 4 -boot-info-table \
-        -eltorito-alt-boot \
-        -e "$efiboot_img" \
-        -no-emul-boot \
-        -isohybrid-mbr "$iso_dir/$isohdpfx_bin" \
-        -isohybrid-gpt-basdat \
         -output "$OUTPUT_ISO" \
         "$iso_dir" || return 1
     return 0
