@@ -82,22 +82,33 @@ output "# Sectors discarded successfully!" GREEN
 # Do not physically delete the data (-s)
 # <==============================================>
 local best_lbaf
-best_lbaf="$(nvme id-ns -H "$device" | awk '
-    /LBA Format/ && /Metadata Size:[[:space:]]*0[[:space:]]+bytes/ {
-        match($0, /LBA Format[[:space:]]+([0-9]+)/, lbaf_m)
-        match($0, /Data Size:[[:space:]]*([0-9]+)[[:space:]]*bytes/, size_m)
-        match($0, /Relative Performance:[[:space:]]*(0x)?([0-9]+)/, perf_m)
-        lbaf = lbaf_m[1] + 0
-        size = size_m[1] + 0
-        perf = perf_m[2] + 0
-        if (!found || perf < best_perf || (perf == best_perf && size > best_size)) {
-            found = 1
-            best_lbaf = lbaf
-            best_perf = perf
-            best_size = size
+best_lbaf="$(nvme id ns "$device" -o json | awk '
+    { buf = buf " " $0 }
+    END {
+        if (!match(buf, /"lbafs"[[:space:]]*:[[:space:]]*\[([^\]]*)\]/, arr)) exit 1
+        lbafs_str = arr[1]
+        idx = 0
+        while (match(lbafs_str, /\{([^}]*)\}/, obj)) {
+            entry = obj[1]
+            lbafs_str = substr(lbafs_str, RSTART + RLENGTH)
+            lbaf = match(entry, /"lbaf"[[:space:]]*:[[:space:]]*([0-9]+)/, m_lbaf) ? m_lbaf[1] + 0 : idx
+            if (match(entry, /"ms"[[:space:]]*:[[:space:]]*([0-9]+)/, m_ms) &&
+                match(entry, /"ds"[[:space:]]*:[[:space:]]*([0-9]+)/, m_ds) &&
+                match(entry, /"rp"[[:space:]]*:[[:space:]]*([0-9]+)/, m_rp)) {
+                ms = m_ms[1] + 0
+                ds = m_ds[1] + 0
+                rp = m_rp[1] + 0
+                if (ms == 0 && (!found || rp < best_rp || (rp == best_rp && ds > best_ds))) {
+                    found = 1
+                    best_lbaf = lbaf
+                    best_rp = rp
+                    best_ds = ds
+                }
+            }
+            idx++
         }
+        if (found) print best_lbaf
     }
-    END { if (found) print best_lbaf }
 ')"
 if [[ -z "$best_lbaf" ]]; then
     output "Failed to detect a valid LBA format for '${device}'!" RED !
