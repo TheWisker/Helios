@@ -47,6 +47,10 @@ cleanup() {
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
         wait "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
     fi
+    # Unmount rootfs bind mount if still mounted
+    if [[ -n "$WORKDIR" && -d "$WORKDIR/rootfs" ]] && mountpoint -q "$WORKDIR/rootfs" 2>/dev/null; then
+        sudo umount -R "$WORKDIR/rootfs" 2>/dev/null || true
+    fi
     # Unmount and close LUKS mapper if still open
     if [[ -n "$WORKDIR" && -d "$WORKDIR/luks_mnt" ]] && mountpoint -q "$WORKDIR/luks_mnt" 2>/dev/null; then
         sudo umount "$WORKDIR/luks_mnt" 2>/dev/null || true
@@ -192,6 +196,9 @@ unpack_iso() {
 # <==============================================>
 customize_rootfs() {
     local rootfs="$WORKDIR/rootfs"
+    # Bind-mount rootfs to itself so arch-chroot and pacman CheckSpace see a real mountpoint
+    sudo mount --bind "$rootfs" "$rootfs" || return 1
+
     output "Installing micro, btop, git, fish..." BLUE
     sudo arch-chroot "$rootfs" pacman -Sy --needed --noconfirm micro btop git fish || return 1
     sudo rm -rf "$rootfs/var/cache/pacman/pkg/"* || return 1
@@ -199,6 +206,8 @@ customize_rootfs() {
     output "Configuring es keymap and fish default shell..." BLUE
     echo "KEYMAP=es" | sudo tee "$rootfs/etc/vconsole.conf" >/dev/null || return 1
     sudo arch-chroot "$rootfs" chsh -s /usr/bin/fish root || return 1
+
+    sudo umount "$rootfs" || return 1
     return 0
 }
 # <==============================================>
