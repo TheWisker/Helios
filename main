@@ -113,12 +113,43 @@ chroot_system() {
     return 0
 }
 # <==============================================>
+#  Connect to Wi-Fi using .wifipwd (ssid=password)
+# <==============================================>
+connect_wifi() {
+    local iface="" wifi_ssid="" wifi_pass="" dev
+    # Find first wireless interface
+    for dev in /sys/class/net/*/wireless; do
+        [[ -d "$dev" ]] || continue
+        iface="$(basename "$(dirname "$dev")")"
+        break
+    done
+    [[ -n "$iface" ]] || { output "No wireless interface found!" YELLOW; return 1; }
+
+    # Read first non-empty line in ssid=password format
+    while IFS='=' read -r wifi_ssid wifi_pass; do
+        [[ -z "$wifi_ssid" || "$wifi_ssid" == \#* ]] && continue
+        wifi_pass="${wifi_pass%$'\r'}"
+        break
+    done < "./.wifipwd"
+    [[ -n "$wifi_ssid" ]] || return 1
+
+    output "Connecting to Wi-Fi (${wifi_ssid})..." BLUE
+    iwctl station "$iface" scan || return 1
+    sleep 3
+    iwctl --passphrase "$wifi_pass" station "$iface" connect "$wifi_ssid" || {
+        output "Failed to connect to Wi-Fi '${wifi_ssid}'!" YELLOW
+        return 1
+    }
+    return 0
+}
+# <==============================================>
 #  [Sequential] Helios:
 # <==============================================>
 #  Environment Setup:
 # <==============================================>
 # Open fd 3 to /dev/null so output/input tee doesn't fail before log()
 exec 3>/dev/null
+[[ -f "./.wifipwd" ]] && command -v iwctl &>/dev/null && connect_wifi
 git pull || _exit 1 ## Make the output better and check in gityank if this is the way to go
 git submodule update --init --recursive || _exit 1
 # <==============================================>
