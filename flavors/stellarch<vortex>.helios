@@ -921,6 +921,8 @@ mkdir -p /var/cache/fusion/nova
 #  Setup CachyOS znver4 optimized repositories:
 # <==============================================>
 output "~ Synchronizing CachyOS znver4 optimized packages..." YELLOW
+# Allow x86_64_v4 packages from CachyOS znver4 repos with stock Arch pacman
+sed -i 's/^Architecture = auto$/Architecture = auto x86_64_v4/' /etc/pacman.conf
 pacman --config <(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf) -Syy --noconfirm || return 2
 pacman -Qqn | pacman --config <(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf) -S --noconfirm - || return 2
 output "# CachyOS znver4 packages synchronized!" GREEN
