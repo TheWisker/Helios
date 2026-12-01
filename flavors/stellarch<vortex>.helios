@@ -914,6 +914,10 @@ done
 # <==============================================>
 <#> PreHook chroot_software
 # <==============================================>
+#  Ensure local repo cache dir exists before 95-cleanup.hook (paccache) runs:
+# <==============================================>
+mkdir -p /var/cache/fusion/nova
+# <==============================================>
 #  Setup CachyOS znver4 optimized repositories:
 # <==============================================>
 output "~ Synchronizing CachyOS znver4 optimized packages..." YELLOW
@@ -1058,7 +1062,7 @@ output "# Wisker user created successfully!" GREEN
 output "~ Creating builder user..." YELLOW
 # <==============================================>
 useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
-echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman -S *, /usr/bin/pacman -U *, /usr/bin/pacman -T *, /usr/bin/pacman -F *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *' > /etc/sudoers.d/builder
+echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *' > /etc/sudoers.d/builder
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
 output "# Builder user created successfully!" GREEN
