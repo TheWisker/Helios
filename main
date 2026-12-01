@@ -117,6 +117,8 @@ chroot_system() {
 # <==============================================>
 #  Environment Setup:
 # <==============================================>
+# Open fd 3 to /dev/null so output/input tee doesn't fail before log()
+exec 3>/dev/null
 git pull || _exit 1 ## Make the output better and check in gityank if this is the way to go
 git submodule update --init --recursive || _exit 1
 # <==============================================>
