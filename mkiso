@@ -1,0 +1,311 @@
+#!/bin/bash
+# <==============================================>
+
+#   ███╗   ███╗██╗  ██╗██╗███████╗ ██████╗
+#   ████╗ ████║██║ ██╔╝██║██╔════╝██╔═══██╗
+#   ██╔████╔██║█████╔╝ ██║███████╗██║   ██║
+#   ██║╚██╔╝██║██╔═██╗ ██║╚════██║██║   ██║
+#   ██║ ╚═╝ ██║██║  ██╗██║███████║╚██████╔╝
+#   ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝╚══════╝ ╚═════╝
+
+# <==============================================>
+#               @Author: TheWisker
+# <==============================================>
+#   Build a customized, LUKS-protected Arch ISO
+# <==============================================>
+#  Change directory to that of the script
+# <==============================================>
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+# <==============================================>
+#  Open fd 3 to /dev/null for inout.sh tee calls
+# <==============================================>
+exec 3>/dev/null
+# <==============================================>
+#  Source scripts
+# <==============================================>
+source ./scripts/inout.sh
+# <==============================================>
+#  [Variables] Paths & Configuration
+# <==============================================>
+REPO_DIR="$(pwd)"
+ISO_BASE_URL="https://geo.mirror.pkgbuild.com/iso/latest"
+ISO_NAME="archlinux-x86_64.iso"
+OUTPUT_ISO="${1:-${REPO_DIR}/helios-arch-x86_64.iso}"
+WORKDIR=""
+SUDO_KEEPALIVE_PID=""
+LUKS_PASS=""
+LUKS_MAPPER="helios_build_$$"
+# <==============================================>
+#  [Functional] Mkiso:
+# <==============================================>
+#  Cleanup temporary files, mounts and keepalive
+# <==============================================>
+cleanup() {
+    local code=$?
+    # Stop sudo keepalive loop if running
+    if [[ -n "$SUDO_KEEPALIVE_PID" ]]; then
+        kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+        wait "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    fi
+    # Unmount and close LUKS mapper if still open
+    if [[ -n "$WORKDIR" && -d "$WORKDIR/luks_mnt" ]] && mountpoint -q "$WORKDIR/luks_mnt" 2>/dev/null; then
+        sudo umount "$WORKDIR/luks_mnt" 2>/dev/null || true
+    fi
+    if [[ -b "/dev/mapper/$LUKS_MAPPER" ]]; then
+        sudo cryptsetup close "$LUKS_MAPPER" 2>/dev/null || true
+    fi
+    # Remove temporary work directory
+    if [[ -n "$WORKDIR" && -d "$WORKDIR" ]]; then
+        sudo rm -rf "$WORKDIR"
+    fi
+    # Clear sensitive variable
+    LUKS_PASS=""
+    return "$code"
+}
+# <==============================================>
+#  Prompt for password silently with confirmation
+# <==============================================>
+prompt_password() {
+    local p1 p2
+    while true; do
+        output "Encryption password for Helios container: " BLUE ! !
+        read -rs p1
+        echo ""
+        if [[ -z "$p1" ]]; then
+            output "Password cannot be empty!" YELLOW
+            continue
+        fi
+        output "Confirm encryption password: " BLUE ! !
+        read -rs p2
+        echo ""
+        if [[ "$p1" != "$p2" ]]; then
+            output "Passwords do not match!" YELLOW
+            continue
+        fi
+        LUKS_PASS="$p1"
+        output "$SEPBAR" CYAN !
+        break
+    done
+    return 0
+}
+# <==============================================>
+#  Keep sudo credentials alive in background
+# <==============================================>
+start_sudo_keepalive() {
+    output "Authenticating sudo..." BLUE
+    sudo -v || return 1
+    (
+        while kill -0 "$$" 2>/dev/null; do
+            sudo -n true 2>/dev/null || exit 0
+            sleep 50
+        done
+    ) &
+    SUDO_KEEPALIVE_PID=$!
+    return 0
+}
+# <==============================================>
+#  Check and optionally install host dependencies
+# <==============================================>
+check_deps() {
+    local -A cmd_pkg=(
+        [xorriso]=libisoburn
+        [unsquashfs]=squashfs-tools
+        [mksquashfs]=squashfs-tools
+        [arch-chroot]=arch-install-scripts
+        [curl]=curl
+        [cryptsetup]=cryptsetup
+        [mkfs.ext4]=e2fsprogs
+    )
+    local -A seen=()
+    local -a missing_pkgs=()
+    local cmd pkg ans
+
+    for cmd in "${!cmd_pkg[@]}"; do
+        if ! command -v "$cmd" &>/dev/null; then
+            pkg="${cmd_pkg[$cmd]}"
+            if [[ -z "${seen[$pkg]}" ]]; then
+                missing_pkgs+=("$pkg")
+                seen["$pkg"]=1
+            fi
+        fi
+    done
+
+    if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
+        output "Missing required packages: ${missing_pkgs[*]}" YELLOW
+        input ans "Install missing packages with pacman? [Y/n]: " BLUE
+        if [[ "${ans,,}" =~ ^(n|no)$ ]]; then
+            output "Aborted: missing dependencies." RED
+            return 1
+        fi
+        sudo pacman -S --needed --noconfirm "${missing_pkgs[@]}" || return 1
+    fi
+    return 0
+}
+# <==============================================>
+#  Download and verify official Arch Linux ISO
+# <==============================================>
+fetch_iso() {
+    local expected_sha
+    output "Downloading checksums and official Arch ISO..." BLUE
+    curl -fL --progress-bar -o "$WORKDIR/sha256sums.txt" "${ISO_BASE_URL}/sha256sums.txt" || return 1
+    curl -fL --progress-bar -o "$WORKDIR/${ISO_NAME}" "${ISO_BASE_URL}/${ISO_NAME}" || return 1
+
+    # Match either archlinux-x86_64.iso or dated archlinux-YYYY.MM.DD-x86_64.iso
+    expected_sha="$(grep -E 'archlinux-([0-9.]+-)?x86_64\.iso$' "$WORKDIR/sha256sums.txt" | head -n1 | awk '{print $1}')"
+    if [[ -z "$expected_sha" ]]; then
+        output "Failed to locate ISO checksum in sha256sums.txt!" RED
+        return 1
+    fi
+
+    output "Verifying ISO checksum..." BLUE
+    echo "${expected_sha}  ${WORKDIR}/${ISO_NAME}" | sha256sum -c - || return 1
+    return 0
+}
+# <==============================================>
+#  Unpack ISO9660 and airootfs.sfs
+# <==============================================>
+unpack_iso() {
+    output "Extracting ISO contents..." BLUE
+    mkdir -p "$WORKDIR/iso"
+    xorriso -osirrox on -indev "$WORKDIR/${ISO_NAME}" -extract / "$WORKDIR/iso" || return 1
+    chmod -R u+w "$WORKDIR/iso" || return 1
+
+    output "Extracting airootfs.sfs..." BLUE
+    sudo unsquashfs -d "$WORKDIR/rootfs" "$WORKDIR/iso/arch/x86_64/airootfs.sfs" || return 1
+    return 0
+}
+# <==============================================>
+#  Customize chroot: packages, keymap, fish shell
+# <==============================================>
+customize_rootfs() {
+    local rootfs="$WORKDIR/rootfs"
+    output "Installing micro, btop, git, fish..." BLUE
+    sudo arch-chroot "$rootfs" pacman -Sy --needed --noconfirm micro btop git fish || return 1
+    sudo rm -rf "$rootfs/var/cache/pacman/pkg/"* || return 1
+
+    output "Configuring es keymap and fish default shell..." BLUE
+    echo "KEYMAP=es" | sudo tee "$rootfs/etc/vconsole.conf" >/dev/null || return 1
+    sudo arch-chroot "$rootfs" chsh -s /usr/bin/fish root || return 1
+    return 0
+}
+# <==============================================>
+#  Create LUKS2 Helios container and fish unlock
+# <==============================================>
+pack_helios_luks() {
+    local rootfs="$WORKDIR/rootfs"
+    local img="$WORKDIR/helios.img"
+    local mnt="$WORKDIR/luks_mnt"
+    local repo_mb img_mb
+
+    output "Creating encrypted Helios LUKS2 container..." BLUE
+    repo_mb="$(du -sm --exclude='*.iso' "$REPO_DIR" | awk '{print $1}')"
+    img_mb=$((repo_mb + 64))
+    [[ $img_mb -lt 128 ]] && img_mb=128
+
+    truncate -s "${img_mb}M" "$img" || return 1
+    printf '%s' "$LUKS_PASS" | sudo cryptsetup luksFormat --type luks2 --batch-mode --key-file - "$img" || return 1
+    printf '%s' "$LUKS_PASS" | sudo cryptsetup open --key-file - "$img" "$LUKS_MAPPER" || return 1
+    sudo mkfs.ext4 -q -L "HELIOS" "/dev/mapper/${LUKS_MAPPER}" || return 1
+
+    mkdir -p "$mnt"
+    sudo mount "/dev/mapper/${LUKS_MAPPER}" "$mnt" || return 1
+    sudo cp -a "${REPO_DIR}/." "$mnt/" || return 1
+    sudo rm -f "$mnt"/*.iso
+    sudo chown -R 0:0 "$mnt" || return 1
+    sync
+    sudo umount "$mnt" || return 1
+    sudo cryptsetup close "$LUKS_MAPPER" || return 1
+
+    sudo mv "$img" "$rootfs/root/helios.img" || return 1
+    sudo chmod 600 "$rootfs/root/helios.img" || return 1
+    sudo chown 0:0 "$rootfs/root/helios.img" || return 1
+
+    # Auto-prompt and mount /root/helios.img -> /root/Helios on interactive fish login
+    sudo mkdir -p "$rootfs/root/.config/fish/conf.d" || return 1
+    sudo tee "$rootfs/root/.config/fish/conf.d/helios.fish" >/dev/null <<'EOF'
+if status is-interactive
+    set -l img /root/helios.img
+    set -l target /root/Helios
+    if test -f $img; and not mountpoint -q $target
+        mkdir -p $target
+        while not test -b /dev/mapper/helios_root
+            echo "Unlocking Helios..."
+            cryptsetup open $img helios_root; and break
+        end
+        if test -b /dev/mapper/helios_root
+            mount /dev/mapper/helios_root $target
+            cd $target
+        end
+    else if mountpoint -q $target
+        cd $target
+    end
+end
+EOF
+    sudo chown -R 0:0 "$rootfs/root/.config" || return 1
+    return 0
+}
+# <==============================================>
+#  Repack airootfs.sfs and build bootable ISO
+# <==============================================>
+repack_iso() {
+    local iso_dir="$WORKDIR/iso"
+    local rootfs="$WORKDIR/rootfs"
+    local isolinux_bin isohdpfx_bin efiboot_img boot_cat volid
+
+    output "Rebuilding airootfs.sfs..." BLUE
+    sudo rm -f "$iso_dir/arch/x86_64/airootfs.sfs" "$iso_dir/arch/x86_64/airootfs.sfs.sha512"
+    sudo mksquashfs "$rootfs" "$iso_dir/arch/x86_64/airootfs.sfs" -comp zstd -noappend || return 1
+    (cd "$iso_dir/arch/x86_64" && sha512sum airootfs.sfs > airootfs.sfs.sha512) || return 1
+
+    # Detect boot images dynamically from extracted ISO
+    isolinux_bin="$(cd "$iso_dir" && find . -name "isolinux.bin" -print -quit | sed 's|^\./||')"
+    isohdpfx_bin="$(cd "$iso_dir" && find . -name "isohdpfx.bin" -print -quit | sed 's|^\./||')"
+    efiboot_img="$(cd "$iso_dir" && find . -name "efiboot.img" -print -quit | sed 's|^\./||')"
+    boot_cat="$(dirname "$isolinux_bin")/boot.cat"
+    volid="$(xorriso -indev "$WORKDIR/${ISO_NAME}" -pvd_info 2>/dev/null | awk -F': ' '/Volume Id/{print $2}' | xargs)"
+
+    if [[ -z "$isolinux_bin" || -z "$isohdpfx_bin" || -z "$efiboot_img" ]]; then
+        output "Failed to locate BIOS/UEFI boot images in extracted ISO!" RED
+        return 1
+    fi
+
+    output "Repacking bootable ISO -> ${OUTPUT_ISO}..." BLUE
+    rm -f "$OUTPUT_ISO"
+    xorriso -as mkisofs \
+        -iso-level 3 \
+        -full-iso9660-filenames \
+        -volid "${volid:-HELIOS_ARCH}" \
+        -eltorito-boot "$isolinux_bin" \
+        -eltorito-catalog "$boot_cat" \
+        -no-emul-boot -boot-load-size 4 -boot-info-table \
+        -eltorito-alt-boot \
+        -e "$efiboot_img" \
+        -no-emul-boot \
+        -isohybrid-mbr "$iso_dir/$isohdpfx_bin" \
+        -isohybrid-gpt-basdat \
+        -output "$OUTPUT_ISO" \
+        "$iso_dir" || return 1
+    return 0
+}
+# <==============================================>
+#  [Sequential] Mkiso:
+# <==============================================>
+trap cleanup EXIT INT TERM
+
+# Gather all interactive inputs upfront so the build runs unattended
+start_sudo_keepalive || exit 1
+check_deps || exit 1
+prompt_password || exit 1
+
+# Use disk-backed /var/tmp to avoid /tmp tmpfs size limits
+WORKDIR="$(mktemp -d /var/tmp/helios-mkiso.XXXXXX)" || exit 1
+
+fetch_iso || exit 1
+unpack_iso || exit 1
+customize_rootfs || exit 1
+pack_helios_luks || exit 1
+repack_iso || exit 1
+
+output "ISO created successfully: ${OUTPUT_ISO}" GREEN
+exit 0
+# <==============================================>
