@@ -83,7 +83,7 @@ output "# Sectors discarded successfully!" GREEN
 # <==============================================>
 local best_lbaf
 best_lbaf="$(nvme id-ns -H "$device" | awk '
-    /LBA Format/ && /Metadata Size: 0 bytes/ {
+    /LBA Format/ && /Metadata Size:[[:space:]]*0[[:space:]]+bytes/ {
         match($0, /LBA Format[[:space:]]+([0-9]+)/, lbaf_m)
         match($0, /Data Size:[[:space:]]*([0-9]+)[[:space:]]*bytes/, size_m)
         match($0, /Relative Performance:[[:space:]]*(0x)?([0-9]+)/, perf_m)
