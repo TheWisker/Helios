@@ -248,7 +248,7 @@ pack_helios_luks() {
     sudo chmod 600 "$rootfs/root/helios.img" || return 1
     sudo chown 0:0 "$rootfs/root/helios.img" || return 1
 
-    # Auto-prompt and mount /root/helios.img -> /root/Helios on interactive fish login
+    # Auto-prompt until unlocked, mount /root/helios.img -> /root/Helios, and launch ./main
     sudo mkdir -p "$rootfs/root/.config/fish/conf.d" || return 1
     sudo tee "$rootfs/root/.config/fish/conf.d/helios.fish" >/dev/null <<'EOF'
 if status is-interactive
@@ -266,6 +266,10 @@ if status is-interactive
         end
     else if mountpoint -q $target
         cd $target
+    end
+    if test (tty 2>/dev/null) = /dev/tty1; and not set -q HELIOS_STARTED; and test -x $target/main
+        set -gx HELIOS_STARTED 1
+        $target/main
     end
 end
 EOF

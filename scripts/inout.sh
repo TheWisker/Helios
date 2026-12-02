@@ -173,3 +173,25 @@ stop_beep() {
     return 0
 }
 # <==========================================>
+#  Play a finite motherboard speaker beep pattern
+# <==========================================>
+beep_pattern() {
+    local count="$1" gap="$2" target="/dev/tty0" i
+    if [[ "${_PCSPKR_PROBED:-0}" -eq 0 ]]; then
+        modprobe pcspkr 2>/dev/null || true
+        _PCSPKR_PROBED=1
+    fi
+    [[ -w "$target" ]] || target="/dev/tty"
+    [[ -w "$target" ]] || return 0
+    for (( i = 0; i < count; i++ )); do
+        printf '\a' > "$target" 2>/dev/null || true
+        (( i + 1 < count )) && sleep "$gap"
+    done
+    return 0
+}
+# <==========================================>
+#  Distinct beep patterns for install status
+# <==========================================>
+beep_success() { beep_pattern 2 0.2; }
+beep_fail()    { beep_pattern 4 0.4; }
+# <==========================================>

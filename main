@@ -83,11 +83,20 @@ get_flavor() {
 #  Install a flavor on a device
 # <==============================================>
 install_system() {
+    local reb
     get_flavor
     # Execute install
-    clear && install "$FLAVOR" || return 1
-    # Pause until key is pressed
-	input pause ">> Press *Enter* to continue..." CYAN
+    clear
+    if ! install "$FLAVOR"; then
+        beep_fail
+        return 1
+    fi
+    beep_success
+    # Prompt to reboot after successful installation
+    input reb ">> Reboot now? [y/N]: " CYAN
+    if [[ "${reb,,}" == "y" ]]; then
+        systemctl reboot
+    fi
 
     clear
     return 0
@@ -172,8 +181,8 @@ connect_wifi() {
 # Open fd 3 to /dev/null so output/input tee doesn't fail before log()
 exec 3>/dev/null
 [[ -f "./.wifipwd" ]] && command -v iwctl &>/dev/null && connect_wifi
-git pull || _exit 1 ## Make the output better and check in gityank if this is the way to go
-git submodule update --init --recursive || _exit 1
+git pull &>/dev/null
+git submodule update --init --recursive &>/dev/null
 # <==============================================>
 #  Main loop:
 # <==============================================>
