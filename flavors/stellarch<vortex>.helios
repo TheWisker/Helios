@@ -733,10 +733,11 @@ output "# Starter packages installed successfully!" GREEN
 # ttf-monoton: Monoton display font
 # ultimmc: Free, open source launcher and instance manager for Minecraft
 # ventoy-bin: A new bootable USB solution
+# pizarra-git: A free-hand vector drawing application with infinite canvas
 # <==============================================>
 pkgbuild_pkgs='linux-stellarch-vortex orchis-gtk-theme orchis-kvantum-theme
 amy-icon-theme axolotl-music xcursor-hacked enchanted-sound-theme cavasik f3 hyperfluent-grub-theme millennium
-proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
+proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-git'
 # <==============================================>
 #  AUR Packages:
 # <==============================================>
@@ -747,7 +748,6 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # conjure: Magically transform your images.
 # gapless: Play your music elegantly (AKA: G4Music)
 # monophony: Linux app for streaming music from YouTube
-# pizarra-git: A free-hand vector drawing application with infinite canvas
 # jdownloader2: Download manager, written in Java, for one-click hosting sites like Rapidshare and MEGA. Uses its own updater
 # pdd: Tiny date, time diff calculator
 # fotema: Photo gallery for Linux
@@ -760,12 +760,10 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # claude-code: Terminal-based agentic coding tool
 # heroic-games-launcher-bin: Open-source launcher for Epic, GOG, and Amazon Games
 # hyprprop-git: xprop for Hyprland
-# btdu: Sampling disk usage analyzer for Btrfs
+# btdu-bin: Sampling disk usage analyzer for Btrfs
 # vesktop: Cross-platform Discord client with Vencord and Wayland support
-# vkbasalt: A Vulkan post processing layer for Linux
-# lib32-vkbasalt: A Vulkan post processing layer for Linux (32-bit)
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu vesktop vkbasalt lib32-vkbasalt'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -798,6 +796,13 @@ aur_pkgs_cksms=(
     '6c1856d3da6eedf834f8f2a275dc20d74da822d46427f5e2aa507cb9e2df29d3'
     'c4964dde6271b3f10ca65715376f52df514f9a40b0648ed20211adf5d3444154'
 )
+# <==============================================>
+#  GCC AUR Packages:
+# <==============================================>
+# vkbasalt: A Vulkan post processing layer for Linux
+# lib32-vkbasalt: A Vulkan post processing layer for Linux (32-bit)
+# <==============================================>
+gcc_pkgs='vkbasalt lib32-vkbasalt'
 # <==============================================>
 #  Packages:
 # <==============================================>
@@ -956,6 +961,10 @@ if has_entry "$FLAVOR" 'Local Packages'; then
     output "~ Installing local and AUR packages to new root..." YELLOW
     local pkgs_flat="${pkgs//$'\n'/ }"
     { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview $pkgs_flat" || { stop_spinner; return 2; }; stop_spinner; }
+    if [[ -n "${gcc_pkgs:-}" ]]; then
+        local gcc_pkgs_flat="${gcc_pkgs//$'\n'/ }"
+        { start_spinner "Installing GCC-built AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview --mflags '--config /etc/makepkg-gcc.conf' $gcc_pkgs_flat" || { stop_spinner; return 2; }; stop_spinner; }
+    fi
     # Remove builder's temporary GPG keyring so stellarch.sec.asc is not left in /tmp/fusion
     rm -fr /tmp/fusion/.gnupg
     output "# Local & AUR packages installed successfully!" GREEN
