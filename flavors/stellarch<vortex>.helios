@@ -975,8 +975,8 @@ fi
 #  Prune package and build caches after all package installations
 # <==============================================>
 output "~ Pruning package and build caches..." YELLOW
-paccache -rk0 -c /var/cache/pacman/pkg || return 2
-rm -rf /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/*
+paccache -rk0 -c /var/cache/pacman/pkg -c /var/cache/fusion/nova || return 2
+rm -rf /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /root/.cache/*
 output "# Package and build caches pruned!" GREEN
 # <==============================================>
 <#> Pull Assets
