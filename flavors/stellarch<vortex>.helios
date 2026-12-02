@@ -734,11 +734,10 @@ output "# Starter packages installed successfully!" GREEN
 # ultimmc: Free, open source launcher and instance manager for Minecraft
 # ventoy-bin: A new bootable USB solution
 # pizarra-git: A free-hand vector drawing application with infinite canvas
-# fotema: Photo gallery for Linux
 # <==============================================>
 pkgbuild_pkgs='linux-stellarch-vortex orchis-gtk-theme orchis-kvantum-theme
 amy-icon-theme axolotl-music xcursor-hacked enchanted-sound-theme cavasik f3 hyperfluent-grub-theme millennium
-proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-git fotema'
+proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-git'
 # <==============================================>
 #  AUR Packages:
 # <==============================================>
