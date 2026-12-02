@@ -950,7 +950,7 @@ if has_entry "$FLAVOR" 'Local Packages'; then
     output "~ Installing local and AUR packages to new root..." YELLOW
     { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview $pkgs" || { stop_spinner; return 2; }; stop_spinner; }
     # Remove builder's temporary GPG keyring so stellarch.sec.asc is not left in /tmp/fusion
-    rm -rf /tmp/fusion/.gnupg
+    rm -fr /tmp/fusion/.gnupg
     output "# Local & AUR packages installed successfully!" GREEN
 fi
 # <==============================================>
@@ -976,7 +976,7 @@ fi
 # <==============================================>
 output "~ Pruning package and build caches..." YELLOW
 paccache -rk0 -c /var/cache/pacman/pkg -c /var/cache/fusion/nova || return 2
-rm -rf /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /root/.cache/*
+rm -fr /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /root/.cache/*
 output "# Package and build caches pruned!" GREEN
 # <==============================================>
 <#> Pull Assets
@@ -992,7 +992,7 @@ source '/etc/gityank.conf'
 for name in "${!REPOS[@]}"; do
     # Remove non-git bootstrap directory (e.g., temporary Nebula packages) before cloning
     if [[ -d "${REPOS[$name]}" && ! -d "${REPOS[$name]}/.git" ]]; then
-        rm -rf "${REPOS[$name]}"
+        rm -fr "${REPOS[$name]}"
     fi
     # Create directory
     mkdir -p "${REPOS[$name]}"
