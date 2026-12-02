@@ -917,6 +917,12 @@ done
 # <==============================================>
 <#> PreHook chroot_software
 # <==============================================>
+#  Temporarily disable install-time redundant hooks (re-enabled in PostHook chroot_software):
+# <==============================================>
+for hook in 00-grub-fbk.hook 92-mkinitcpio.hook; do
+    [[ -f "/etc/pacman.d/hooks/${hook}" ]] && mv "/etc/pacman.d/hooks/${hook}" "/etc/pacman.d/hooks/${hook}.disabled"
+done
+# <==============================================>
 #  Ensure local repo cache dir exists before 95-cleanup.hook (paccache) runs:
 # <==============================================>
 mkdir -p /var/cache/fusion/nova
@@ -979,6 +985,12 @@ output "~ Pruning package and build caches..." YELLOW
 paccache -rk0 -c /var/cache/pacman/pkg -c /var/cache/fusion/nova || return 2
 rm -fr /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /root/.cache/*
 output "# Package and build caches pruned!" GREEN
+# <==============================================>
+#  Re-enable temporarily disabled pacman hooks for normal system usage:
+# <==============================================>
+for hook in 00-grub-fbk.hook 92-mkinitcpio.hook; do
+    [[ -f "/etc/pacman.d/hooks/${hook}.disabled" ]] && mv "/etc/pacman.d/hooks/${hook}.disabled" "/etc/pacman.d/hooks/${hook}"
+done
 # <==============================================>
 <#> Pull Assets
 # <==============================================>
