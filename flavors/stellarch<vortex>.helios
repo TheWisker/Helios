@@ -15,6 +15,10 @@
 # <==============================================>
 <#> Device Prompts
 # <==============================================>
+#  Ping motherboard speaker periodically while waiting for user input:
+# <==============================================>
+INPUT_BEEP=1
+# <==============================================>
 #  Prompt for installation target device:
 # <==============================================>
 input device ">> Target device: /dev/" CYAN

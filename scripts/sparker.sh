@@ -658,6 +658,8 @@ export -f input
 export -f output
 export -f start_spinner
 export -f stop_spinner
+export -f start_beep
+export -f stop_beep
 export -f get_line
 export -f get_lines
 export -f has_entry

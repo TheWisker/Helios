@@ -66,7 +66,9 @@ unlog () {
 input () {
 	local var="$1" prompt="$2" color="$3" sep="$4"
 	echo -ne "$(_color "$color")${prompt}$(_color OFF)" | tee -a /dev/fd/3
+	[[ "${INPUT_BEEP:-0}" -eq 1 ]] && start_beep
 	read -r "$var"
+	[[ "${INPUT_BEEP:-0}" -eq 1 ]] && stop_beep
 	[[ "$sep" != "!" ]] && output "$SEPBAR" CYAN !
 	return 0
 }
@@ -132,6 +134,42 @@ stop_spinner() {
     [[ -n "$_SPINNER_PREV_TRAPS" ]] && eval "$_SPINNER_PREV_TRAPS"
     _SPINNER_PREV_TRAPS=""
     # On success
+    return 0
+}
+# <==========================================>
+#  Start periodic motherboard speaker beep
+# <==========================================>
+start_beep() {
+    local interval="${1:-2.5}" target="/dev/tty0"
+    stop_beep || return 1
+    if [[ "${_PCSPKR_PROBED:-0}" -eq 0 ]]; then
+        modprobe pcspkr 2>/dev/null || true
+        _PCSPKR_PROBED=1
+    fi
+    [[ -w "$target" ]] || target="/dev/tty"
+    _BEEP_PREV_TRAPS="$(trap -p EXIT INT TERM)"
+    (
+        while true; do
+            [[ -w "$target" ]] && printf '\a' > "$target" 2>/dev/null || true
+            sleep "$interval"
+        done
+    ) &
+    BEEP_PID=$!
+    BEEP_RUNNING=1
+    trap 'stop_beep' EXIT INT TERM
+    return 0
+}
+# <==========================================>
+#  Stop periodic motherboard speaker beep
+# <==========================================>
+stop_beep() {
+    [[ ${BEEP_RUNNING:-0} -eq 1 ]] || return 0
+    kill "$BEEP_PID" &>/dev/null || true
+    wait "$BEEP_PID" &>/dev/null || true
+    BEEP_RUNNING=0
+    trap - EXIT INT TERM
+    [[ -n "$_BEEP_PREV_TRAPS" ]] && eval "$_BEEP_PREV_TRAPS"
+    _BEEP_PREV_TRAPS=""
     return 0
 }
 # <==========================================>
