@@ -1276,8 +1276,8 @@ systemctl --global mask at-spi-dbus-bus.service || true
 systemctl --global enable atuin.socket || return 2
 # Enable psd user unit for all users for syncing profiles (ej. firefox, chromium)
 systemctl --global enable psd.service || return 2
-# Enable xdg-user-dirs-update for all users updating XDG-User directories on boot
-systemctl --global enable xdg-user-dirs-update.service || return 2
+# Enable xdg-user-dirs for all users updating XDG-User directories on boot
+systemctl --global enable xdg-user-dirs.service || return 2
 # <==============================================>
 # Enable optimus user timer for all users for optimizing the system for users
 systemctl --global enable optimus@daily.timer || return 2
