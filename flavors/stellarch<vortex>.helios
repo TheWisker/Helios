@@ -734,10 +734,11 @@ output "# Starter packages installed successfully!" GREEN
 # ultimmc: Free, open source launcher and instance manager for Minecraft
 # ventoy-bin: A new bootable USB solution
 # pizarra-git: A free-hand vector drawing application with infinite canvas
+# fotema: Photo gallery for Linux
 # <==============================================>
 pkgbuild_pkgs='linux-stellarch-vortex orchis-gtk-theme orchis-kvantum-theme
 amy-icon-theme axolotl-music xcursor-hacked enchanted-sound-theme cavasik f3 hyperfluent-grub-theme millennium
-proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-git'
+proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-git fotema'
 # <==============================================>
 #  AUR Packages:
 # <==============================================>
@@ -750,7 +751,6 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-gi
 # monophony: Linux app for streaming music from YouTube
 # jdownloader2: Download manager, written in Java, for one-click hosting sites like Rapidshare and MEGA. Uses its own updater
 # pdd: Tiny date, time diff calculator
-# fotema: Photo gallery for Linux
 # edex-ui-bin: A cross-platform, customizable science fiction terminal emulator with advanced monitoring & touchscreen support
 # czkawka-cli: Multi functional app to find duplicates, empty folders, similar images etc.
 # pup: Command line tool for processing HTML
@@ -763,7 +763,7 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-gi
 # btdu-bin: Sampling disk usage analyzer for Btrfs
 # vesktop: Cross-platform Discord client with Vencord and Wayland support
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
