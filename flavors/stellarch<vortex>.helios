@@ -424,8 +424,9 @@ btrfs_pkgs='btrfs-progs btrbk compsize bees'
 # amdgpu_top: Tool to display AMDGPU usage
 # rocm-smi-lib: ROCm System Management Interface library (AMD GPU telemetry in btop)
 # mesa-utils: Essential Mesa utilities (glxinfo, glxgears)
+# lact: Linux AMDGPU Control Tool (fan curves, power limits, and undervolting for RX 9070 via lactd)
 # <==============================================>
-amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top rocm-smi-lib mesa-utils'
+amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top rocm-smi-lib mesa-utils lact'
 # <==============================================>
 #  Audio Packages:
 # <==============================================>
@@ -685,8 +686,9 @@ texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texl
 # gst-plugins-good: Multimedia graph framework - good plugins (wine dependency)
 # gst-plugins-bad: Multimedia graph framework - bad plugins (wine dependency)
 # gst-plugins-ugly: Multimedia graph framework - ugly plugins (wine dependency)
+# protontricks: Winetricks wrapper for Steam/Proton prefixes
 # <==============================================>
-game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud goverlay gamescope dwarffortress wine vkd3d lib32-vkd3d ntsync-autoload umu-launcher lib32-gnutls wine-mono wine-gecko gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly'
+game_pkgs='lutris gamemode lib32-gamemode steam lib32-systemd mangohud lib32-mangohud goverlay gamescope dwarffortress wine vkd3d lib32-vkd3d ntsync-autoload umu-launcher lib32-gnutls wine-mono wine-gecko gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly protontricks'
 # <==============================================>
 #  Bluetooth Packages:
 # <==============================================>
@@ -740,7 +742,6 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # <==============================================>
 # hyprland-preview-share-picker-git: Hyprland screen-sharing picker with window and monitor previews
 # hyprflow: Workspace navigation plugin for Hyprland (Cover Flow style)
-# lact: Linux AMDGPU Control Tool (fan curves, power limits, and undervolting for RX 9070 via lactd)
 # omniclicker: Native Wayland/Qt6 GUI autoclicker (replacement for xclicker)
 # plots: A graph plotting app for GNOME
 # conjure: Magically transform your images.
@@ -749,7 +750,6 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # pizarra-git: A free-hand vector drawing application with infinite canvas
 # jdownloader2: Download manager, written in Java, for one-click hosting sites like Rapidshare and MEGA. Uses its own updater
 # pdd: Tiny date, time diff calculator
-# popcorntime: Stream movies from torrents. Skip the downloads. Launch, click, watch
 # fotema: Photo gallery for Linux
 # edex-ui-bin: A cross-platform, customizable science fiction terminal emulator with advanced monitoring & touchscreen support
 # czkawka-cli: Multi functional app to find duplicates, empty folders, similar images etc.
@@ -759,14 +759,13 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin'
 # antigravity-cli: Agentic AI coding CLI companion
 # claude-code: Terminal-based agentic coding tool
 # heroic-games-launcher-bin: Open-source launcher for Epic, GOG, and Amazon Games
-# protontricks: Winetricks wrapper for Steam/Proton prefixes
 # hyprprop-git: xprop for Hyprland
 # btdu: Sampling disk usage analyzer for Btrfs
 # vesktop: Cross-platform Discord client with Vencord and Wayland support
 # vkbasalt: A Vulkan post processing layer for Linux
 # lib32-vkbasalt: A Vulkan post processing layer for Linux (32-bit)
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow lact omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd popcorntime fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin protontricks hyprprop-git btdu vesktop vkbasalt lib32-vkbasalt'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony pizarra-git jdownloader2 pdd fotema edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu vesktop vkbasalt lib32-vkbasalt'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -949,7 +948,7 @@ if has_entry "$FLAVOR" 'Local Packages'; then
     fi
     # Install them packages (--nochroot required inside unbooted arch-chroot)
     output "~ Installing local and AUR packages to new root..." YELLOW
-    { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm $pkgs" || { stop_spinner; return 2; }; stop_spinner; }
+    { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview $pkgs" || { stop_spinner; return 2; }; stop_spinner; }
     # Remove builder's temporary GPG keyring so stellarch.sec.asc is not left in /tmp/fusion
     rm -rf /tmp/fusion/.gnupg
     output "# Local & AUR packages installed successfully!" GREEN
@@ -972,6 +971,13 @@ if [[ -d /home/wisker && -f /usr/lib/millennium/libmillennium_bootstrap_x64.so ]
     runuser -u wisker -- ln -sf /usr/lib/millennium/libmillennium_bootstrap_x64.so /home/wisker/.local/share/Steam/ubuntu12_64/libXtst.so.6 || return 2
     runuser -u wisker -- ln -sf /run/host/usr/lib/millennium/libmillennium_bootstrap_x64.so /home/wisker/.local/share/Steam/steamrt64/libXtst.so.6 || return 2
 fi
+# <==============================================>
+#  Prune package and build caches after all package installations
+# <==============================================>
+output "~ Pruning package and build caches..." YELLOW
+paccache -rk0 -c /var/cache/pacman/pkg || return 2
+rm -rf /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/*
+output "# Package and build caches pruned!" GREEN
 # <==============================================>
 <#> Pull Assets
 # <==============================================>
