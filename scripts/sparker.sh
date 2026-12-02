@@ -211,6 +211,8 @@ software() {
 	if grep -q '^#\[multilib\]' /etc/pacman.conf; then
 		sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf || return 2
 	fi
+	# Update host keyring before pacstrap -K initializes target keyring from it
+	{ start_spinner "Updating host archlinux-keyring"; pacman -Sy --noconfirm archlinux-keyring || { stop_spinner; return 2; }; stop_spinner; }
 	# Initialize (-K) an empty pacman keyring and copy host's reflector mirrorlist
 	# <==========================================================>
     output "~ Starting packages installation to new root..." YELLOW
