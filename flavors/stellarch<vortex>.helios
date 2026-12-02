@@ -937,8 +937,24 @@ mkdir -p /var/cache/fusion/nova
 output "~ Synchronizing CachyOS znver4 optimized packages..." YELLOW
 # Allow x86_64_v4 packages from CachyOS znver4 repos with stock Arch pacman
 sed -i 's/^Architecture = auto$/Architecture = auto x86_64_v4/' /etc/pacman.conf
-pacman --config <(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf) -Syy --noconfirm || return 2
-pacman -Qqn | pacman --config <(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf) -S --noconfirm - || return 2
+local pconf cachy_pkgs=()
+pconf="$(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf)"
+pacman --config <(printf '%s\n' "$pconf") -Syy --noconfirm || return 2
+declare -A inst_vers=() seen_cachy=()
+while read -r pkg ver; do
+    inst_vers["$pkg"]="$ver"
+done < <(pacman -Qn)
+while read -r repo pkg ver _; do
+    [[ -n "${inst_vers[$pkg]:-}" && -z "${seen_cachy[$pkg]:-}" ]] || continue
+    seen_cachy["$pkg"]=1
+    # Skip downgrades when CachyOS lags behind Arch [core]/[multilib]
+    if (( $(vercmp "$ver" "${inst_vers[$pkg]}") >= 0 )); then
+        cachy_pkgs+=("${repo}/${pkg}")
+    fi
+done < <(pacman --config <(printf '%s\n' "$pconf") -Sl cachyos-znver4 cachyos-core-znver4 cachyos-extra-znver4)
+if (( ${#cachy_pkgs[@]} > 0 )); then
+    pacman --config <(printf '%s\n' "$pconf") -S --noconfirm "${cachy_pkgs[@]}" || return 2
+fi
 output "# CachyOS znver4 packages synchronized!" GREEN
 # <==============================================>
 <#> Install Local Packages
