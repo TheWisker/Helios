@@ -1327,20 +1327,18 @@ systemctl enable nftables.service || return 2
 # Compile system-wide dconf defaults (including blueman notification-daemon=true)
 dconf update || return 2
 # <==============================================>
-<#> PostHook chroot_services
-# <==============================================>
-#  Symlink for using systemd-resolved:
-# <==============================================>
-# Must be done after install as we lose the
-# ability to resolve dns in chroot otherwise
-# <==============================================>
-ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf || return 2
-# <==============================================>
 <#> Clean
 # <==============================================>
 #  Swapoff swapfile:
 # <==============================================>
 swapoff /mnt/var/swap/swapfile
+# <==============================================>
+#  Symlink /etc/resolv.conf for systemd-resolved:
+#  (Must run after arch-chroot exits, as arch-chroot bind-mounts /etc/resolv.conf)
+# <==============================================>
+if mountpoint -q /mnt; then
+    ln -sf /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf || return 2
+fi
 # <==============================================>
 #  Securely shred original passwords file (only if installation mounted /mnt)
 # <==============================================>
