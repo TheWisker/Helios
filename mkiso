@@ -199,14 +199,14 @@ customize_rootfs() {
     # Bind-mount rootfs to itself so arch-chroot and pacman CheckSpace see a real mountpoint
     sudo mount --bind "$rootfs" "$rootfs" || return 1
 
-    output "Initializing pacman keyring and installing micro, btop, git, fish..." BLUE
+    output "Initializing pacman keyring and installing micro, btop, git, fish, croc..." BLUE
     # Enable [multilib] in the live ISO pacman.conf
     if sudo grep -q '^#\[multilib\]' "$rootfs/etc/pacman.conf"; then
         sudo sed -i '/^#\[multilib\]/,+1 s/^#//' "$rootfs/etc/pacman.conf" || return 1
     fi
     sudo arch-chroot "$rootfs" pacman-key --init || return 1
     sudo arch-chroot "$rootfs" pacman-key --populate archlinux || return 1
-    sudo arch-chroot "$rootfs" pacman -Sy --needed --noconfirm micro btop git fish || return 1
+    sudo arch-chroot "$rootfs" pacman -Sy --needed --noconfirm micro btop git fish croc || return 1
     sudo rm -rf "$rootfs/var/cache/pacman/pkg/"* "$rootfs/etc/pacman.d/gnupg" || return 1
 
     output "Configuring es keymap and fish default shell..." BLUE
