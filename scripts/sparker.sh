@@ -240,6 +240,7 @@ software() {
 		mkdir -p "$nebula_dir"
 		# Copy nebula repo to target directory
 		cp -r './packages/'* "$nebula_dir" || return 2
+		chmod -R a+rX "$nebula_dir" || return 2
 		# Loop through PKGBUILD packages
 		for pkg in $pkgbuild_pkgs; do
 			# Check if not locally defined

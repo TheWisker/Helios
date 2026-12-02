@@ -948,7 +948,8 @@ if has_entry "$FLAVOR" 'Local Packages'; then
     fi
     # Install them packages (--nochroot required inside unbooted arch-chroot)
     output "~ Installing local and AUR packages to new root..." YELLOW
-    { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview $pkgs" || { stop_spinner; return 2; }; stop_spinner; }
+    local pkgs_flat="${pkgs//$'\n'/ }"
+    { start_spinner "Installing local and AUR packages using paru"; su - builder -c "paru -S --nochroot --needed --noconfirm --skipreview $pkgs_flat" || { stop_spinner; return 2; }; stop_spinner; }
     # Remove builder's temporary GPG keyring so stellarch.sec.asc is not left in /tmp/fusion
     rm -fr /tmp/fusion/.gnupg
     output "# Local & AUR packages installed successfully!" GREEN
@@ -1077,7 +1078,7 @@ useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
 cat > /etc/sudoers.d/builder <<'EOF'
 Defaults:builder !authenticate
 Defaults:builder lecture = never
-builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *
+builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *
 EOF
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
