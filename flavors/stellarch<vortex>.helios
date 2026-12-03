@@ -400,8 +400,9 @@ pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mo
 # dosfstools: DOS filesystem utilities
 # e2fsprogs: Ext2/3/4 filesystem utilities
 # udiskie: Removable disk automounter using udisks
+# gdu: Fast disk usage analyzer
 # <==============================================>
-disk_pkgs='nvme-cli hdparm sdparm smartmontools unison syncthing gocryptfs profile-sync-daemon udisks2 fscrypt f2fs-tools ntfs-3g exfatprogs dosfstools e2fsprogs udiskie'
+disk_pkgs='nvme-cli hdparm sdparm smartmontools unison syncthing gocryptfs profile-sync-daemon udisks2 fscrypt f2fs-tools ntfs-3g exfatprogs dosfstools e2fsprogs udiskie gdu'
 # <==============================================>
 #  BTRFS Packages:
 # <==============================================>
