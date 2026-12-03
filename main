@@ -181,8 +181,14 @@ connect_wifi() {
 # Open fd 3 to /dev/null so output/input tee doesn't fail before log()
 exec 3>/dev/null
 [[ -f "./.wifipwd" ]] && command -v iwctl &>/dev/null && connect_wifi
-git pull &>/dev/null
-git submodule update --init --recursive &>/dev/null
+old_head="$(git rev-parse HEAD 2>/dev/null)"
+if ! git pull; then
+    output "Warning: git pull failed; running local Helios version." YELLOW
+elif ! git submodule update --init --recursive; then
+    output "Warning: git submodule update failed." YELLOW
+elif [[ -n "$old_head" && "$old_head" != "$(git rev-parse HEAD 2>/dev/null)" ]]; then
+    exec "$0" "$@"
+fi
 # <==============================================>
 #  Main loop:
 # <==============================================>

@@ -375,11 +375,12 @@ boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober'
 # lld: LLVM linker (required by makepkg.conf LD=ld.lld)
 # mold: High-speed modern linker
 # rust: Systems programming language and Cargo package manager
+# go: Core compiler and tools for the Go programming language
 # squashfs-tools: Tools for squashfs, a highly compressed read-only filesystem (ISO/image building)
 # libisoburn: Frontend for libraries libburn and libisofs (ISO creation/burning)
 # arch-install-scripts: Scripts to aid in installing Arch Linux (arch-chroot, genfstab, pacstrap)
 # <==============================================>
-pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mold rust squashfs-tools libisoburn arch-install-scripts'
+pkgs_pkgs='pacman-contrib reflector namcap base-devel devtools llvm clang lld mold rust go squashfs-tools libisoburn arch-install-scripts'
 # <==============================================>
 #  Disk Packages:
 # <==============================================>
@@ -818,6 +819,28 @@ rm -fr /mnt/etc/mkinitcpio.d/*
 # <==============================================>
 rm -f /mnt/usr/share/libalpm/hooks/90-mkinitcpio-install.hook
 mkdir -p /mnt/etc/pacman.d/hooks
+# <==============================================>
+#  Copy .usrpwd to temp dir if present (shredded after Users & Clean)
+# <==============================================>
+if [[ -f './.usrpwd' ]]; then
+    local tmp_dir="/mnt$(get_line "$FLAVOR" 'Temp Directory')"
+    mkdir -p "$tmp_dir"
+    cp './.usrpwd' "${tmp_dir}/.usrpwd" || return 2
+    chmod 600 "${tmp_dir}/.usrpwd" || return 2
+fi
+# <==============================================>
+#  Preserve live ISO Wi-Fi credentials on target system
+# <==============================================>
+shopt -s nullglob
+local iwd_psks=(/var/lib/iwd/*.psk)
+shopt -u nullglob
+if (( ${#iwd_psks[@]} > 0 )); then
+    mkdir -p /mnt/var/lib/iwd
+    cp "${iwd_psks[@]}" /mnt/var/lib/iwd/ || return 2
+    chown -R 0:0 /mnt/var/lib/iwd
+    chmod 700 /mnt/var/lib/iwd
+    chmod 600 /mnt/var/lib/iwd/*.psk
+fi
 ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook
 # <==============================================>
 #  Purge GRUB config files
@@ -1050,6 +1073,13 @@ done
 # <==============================================>
 output "# Gityank system-level repositories bootstrapped successfully!" GREEN
 # <==============================================>
+#  Sync /etc/skel/.config to wisker (created before Pull Assets)
+# <==============================================>
+if [[ -d /etc/skel/.config && -d /home/wisker ]]; then
+    cp -aT /etc/skel/.config /home/wisker/.config || return 2
+    chown -R wisker:wisker /home/wisker/.config || return 2
+fi
+# <==============================================>
 <#> Mkinitcpio
 # <==============================================>
 output "~ Generating UKIs for the system..." YELLOW
@@ -1119,6 +1149,19 @@ EOF
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
 output "# Builder user created successfully!" GREEN
+# <==============================================>
+#  Set user passwords from .usrpwd if provided
+# <==============================================>
+local usrpwd_file="$(get_line "$FLAVOR" 'Temp Directory')/.usrpwd"
+if [[ -f "$usrpwd_file" ]]; then
+    output "~ Setting user passwords from .usrpwd..." YELLOW
+    while IFS='=' read -r uname upass || [[ -n "$uname" ]]; do
+        [[ -z "$uname" || "$uname" == \#* ]] && continue
+        printf '%s:%s\n' "$uname" "$upass" | chpasswd || { shred -uz "$usrpwd_file"; return 2; }
+    done < "$usrpwd_file"
+    shred -uz "$usrpwd_file"
+    output "# User passwords set successfully!" GREEN
+fi
 # <==============================================>
 <#> Public Keys
 # <==============================================>
@@ -1342,6 +1385,21 @@ systemctl enable nftables.service || return 2
 # Compile system-wide dconf defaults (including blueman notification-daemon=true)
 dconf update || return 2
 # <==============================================>
+<#> PostHook chroot_services
+# <==============================================>
+#  Remove install-time snapshots and create initial system + home snapshots
+# <==============================================>
+output "~ Cleaning install-time snapshots and creating initial btrbk snapshots..." YELLOW
+shopt -s nullglob
+for snap in /var/snap/* /var/bak/*; do
+    if btrfs subvolume show "$snap" &>/dev/null; then
+        btrfs subvolume delete "$snap" || return 2
+    fi
+done
+shopt -u nullglob
+btrbk run system home || return 2
+output "# Initial btrbk snapshots created successfully!" GREEN
+# <==============================================>
 <#> Clean
 # <==============================================>
 #  Swapoff swapfile:
@@ -1359,6 +1417,9 @@ fi
 # <==============================================>
 if mountpoint -q /mnt && [[ -f './keys/priv/.passwds' ]]; then
     shred -uz './keys/priv/.passwds'
+fi
+if mountpoint -q /mnt && [[ -f './.usrpwd' ]]; then
+    shred -uz './.usrpwd'
 fi
 # <==============================================>
 #  Securely shred private keys in target system
