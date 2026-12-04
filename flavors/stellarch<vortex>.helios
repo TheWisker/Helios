@@ -1307,14 +1307,6 @@ fscrypt setup --quiet || return 2
 # <==============================================>
 output "# Fscrypt set up on root partition successfully!" GREEN
 # <==============================================>
-output "~ Creating bees hash file..." YELLOW
-# <==============================================>
-mkdir -p /.beeshome
-truncate -s 1g /.beeshome/beeshash.dat || return 2
-chmod 700 /.beeshome/beeshash.dat || return 2
-# <==============================================>
-output "# Bees hash file created successfully!" GREEN
-# <==============================================>
 <#> User Services
 # <==============================================>
 # Mask this service, if present, as to not use it
