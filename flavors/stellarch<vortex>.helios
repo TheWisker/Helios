@@ -549,6 +549,9 @@ calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx 
 # grim: Grab images from a Wayland compositor
 # slurp: Select a region in a Wayland compositor
 # satty: Modern Wayland screenshot annotation tool
+# tesseract: Optical Character Recognition (OCR) engine
+# tesseract-data-eng: Tesseract OCR trained data for English
+# tesseract-data-spa: Tesseract OCR trained data for Spanish
 # cava: Console-based Audio Visualizer for ALSA/PipeWire
 # copyq: Clipboard manager with searchable and editable history
 # lemurs: Customizable TUI display/login manager written in Rust
@@ -566,7 +569,7 @@ calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx 
 # brightnessctl: Control device brightness and keyboard backlights
 # <==============================================>
 desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl'
+qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty tesseract tesseract-data-eng tesseract-data-spa wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl'
 # <==============================================>
 #  Font Packages:
 # <==============================================>
