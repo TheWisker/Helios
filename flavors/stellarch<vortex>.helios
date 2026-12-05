@@ -573,12 +573,12 @@ qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim
 # <==============================================>
 #  Font Packages:
 # <==============================================>
-# noto-fonts & ttf-iosevka-nerd: Personal fonts
+# noto-fonts & noto-fonts-emoji & ttf-iosevka-nerd: Personal fonts
 # woff2-font-awesome: Icons fonts
 # ttf-liberation: Free alternative to Microsoft Fonts
 # freetype2: Font rasterization library
 # <==============================================>
-font_pkgs='noto-fonts ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetype2'
+font_pkgs='noto-fonts noto-fonts-emoji ttf-iosevka-nerd woff2-font-awesome ttf-liberation freetype2'
 # <==============================================>
 #  Application Packages:
 # <==============================================>
@@ -766,8 +766,9 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-gi
 # hyprprop-git: xprop for Hyprland
 # btdu-bin: Sampling disk usage analyzer for Btrfs
 # vesktop: Cross-platform Discord client with Vencord and Wayland support
+# limo: A simple Qt based mod manager
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop limo'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -799,6 +800,7 @@ aur_pkgs_cksms=(
     '8df7cf998dfe2e07e810c2bfa70e330c26e196812eb6e07a58f23272118b8462'
     '6c1856d3da6eedf834f8f2a275dc20d74da822d46427f5e2aa507cb9e2df29d3'
     'c4964dde6271b3f10ca65715376f52df514f9a40b0648ed20211adf5d3444154'
+    'df524121030956d0b4b605eece06d16dcc8f7dd865724df51140f3a00c3b270c'
 )
 # <==============================================>
 #  GCC AUR Packages:
@@ -1148,7 +1150,7 @@ useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
 cat > /etc/sudoers.d/builder <<'EOF'
 Defaults:builder !authenticate
 Defaults:builder lecture = never
-builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/makechrootpkg *, /usr/bin/install -d* /tmp/fusion/*
+builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, SETENV: /usr/bin/makechrootpkg *, NOSETENV: /usr/bin/install -d* /tmp/fusion/*
 EOF
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
@@ -1204,7 +1206,7 @@ output "# Pacman GPG trust established successfully!" GREEN
 output "~ Establishing user GPG trust for local public keys..." YELLOW
 # <==============================================>
 # Define public keys to trust
-local pub_keys=('novacast.pub.asc' 'thewisker.pub.asc' 'aur<thewisker>.pub.asc')
+local pub_keys=('thewisker.pub.asc' 'aur<thewisker>.pub.asc')
 # Loop through public keys
 for keyfile in "${pub_keys[@]}"; do
     # Extract key fingerprint directly from the file
@@ -1214,6 +1216,35 @@ for keyfile in "${pub_keys[@]}"; do
     # Give key ultimate trust, as if created in target system
     echo "$key_fp"':6:' | su - wisker -c 'gpg --import-ownertrust' || return 2
 done
+# <==============================================>
+# Import Novacast key directly into its isolated keyring (~/.config/novacast/gnupg)
+# <==============================================>
+local nc_key='novacast.sec.asc'
+local nc_gpg_dir='/home/wisker/.config/novacast/gnupg'
+local nc_fp="$(gpg --show-keys --with-colons "${keys_dir}/${nc_key}" | awk -F: '/^fpr/ {print $10; exit}')"
+mkdir -p "$nc_gpg_dir" && chmod 700 "$nc_gpg_dir" && chown -R wisker:wisker /home/wisker/.config/novacast || return 2
+local nc_pwd=''
+if [[ -f "$passwds_file" ]]; then
+    nc_pwd="$(grep -m1 "^${nc_key}=" "$passwds_file" | cut -d= -f2-)"
+fi
+if [[ -n "$nc_pwd" ]]; then
+    local nc_pwd_file="/tmp/gpg_pwd_${nc_key}"
+    echo -n "$nc_pwd" > "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    chmod 600 "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    chown wisker:wisker "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --pinentry-mode loopback --passphrase-file '${nc_pwd_file}' --import" || { shred -uz "$nc_pwd_file"; return 2; }
+    shred -uz "$nc_pwd_file"
+else
+    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --import" || return 2
+fi
+echo "$nc_fp"':6:' | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --import-ownertrust" || return 2
+# <==============================================>
+# Stop keyboxd/gpg-agent and clear chroot hostname lockfiles so target boot isn't blocked
+# <==============================================>
+su - wisker -c 'gpgconf --kill all' || true
+su - wisker -c "gpgconf --homedir '${nc_gpg_dir}' --kill all" || true
+rm -f /home/wisker/.gnupg/public-keys.d/.#lk* /home/wisker/.gnupg/public-keys.d/pubring.db.lock \
+      "${nc_gpg_dir}"/public-keys.d/.#lk* "${nc_gpg_dir}"/public-keys.d/pubring.db.lock
 # <==============================================>
 output "# User GPG trust established successfully!" GREEN
 # <==============================================>
@@ -1226,8 +1257,8 @@ local passwds_file="${keys_dir}/.passwds"
 # <==============================================>
 output "~ Importing private GPG keys..." YELLOW
 # <==============================================>
-# Define private keys to import
-local priv_keys=('novacast.sec.asc' 'thewisker.sec.asc' 'aur<thewisker>.sec.asc')
+# Define private keys to import into user's default GPG keyring
+local priv_keys=('thewisker.sec.asc' 'aur<thewisker>.sec.asc')
 # Loop through private keys
 for keyfile in "${priv_keys[@]}"; do
     # Extract key fingerprint directly from the file
@@ -1256,6 +1287,35 @@ for keyfile in "${priv_keys[@]}"; do
     # Give key ultimate trust, as if created in target system
     echo "$key_fp"':6:' | su - wisker -c 'gpg --import-ownertrust' || return 2
 done
+# <==============================================>
+# Import Novacast key directly into its isolated keyring (~/.config/novacast/gnupg)
+# <==============================================>
+local nc_key='novacast.sec.asc'
+local nc_gpg_dir='/home/wisker/.config/novacast/gnupg'
+local nc_fp="$(gpg --show-keys --with-colons "${keys_dir}/${nc_key}" | awk -F: '/^fpr/ {print $10; exit}')"
+mkdir -p "$nc_gpg_dir" && chmod 700 "$nc_gpg_dir" && chown -R wisker:wisker /home/wisker/.config/novacast || return 2
+local nc_pwd=''
+if [[ -f "$passwds_file" ]]; then
+    nc_pwd="$(grep -m1 "^${nc_key}=" "$passwds_file" | cut -d= -f2-)"
+fi
+if [[ -n "$nc_pwd" ]]; then
+    local nc_pwd_file="/tmp/gpg_pwd_${nc_key}"
+    echo -n "$nc_pwd" > "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    chmod 600 "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    chown wisker:wisker "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
+    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --pinentry-mode loopback --passphrase-file '${nc_pwd_file}' --import" || { shred -uz "$nc_pwd_file"; return 2; }
+    shred -uz "$nc_pwd_file"
+else
+    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --import" || return 2
+fi
+echo "$nc_fp"':6:' | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --import-ownertrust" || return 2
+# <==============================================>
+# Stop keyboxd/gpg-agent and clear chroot hostname lockfiles so target boot isn't blocked
+# <==============================================>
+su - wisker -c 'gpgconf --kill all' || true
+su - wisker -c "gpgconf --homedir '${nc_gpg_dir}' --kill all" || true
+rm -f /home/wisker/.gnupg/public-keys.d/.#lk* /home/wisker/.gnupg/public-keys.d/pubring.db.lock \
+      "${nc_gpg_dir}"/public-keys.d/.#lk* "${nc_gpg_dir}"/public-keys.d/pubring.db.lock
 # <==============================================>
 # Import Stellarch signing key into builder's temporary keyring for bootstrap paru/makepkg signing
 # (cleaned up after Install Local Packages)
