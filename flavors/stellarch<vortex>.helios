@@ -1150,7 +1150,7 @@ useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
 cat > /etc/sudoers.d/builder <<'EOF'
 Defaults:builder !authenticate
 Defaults:builder lecture = never
-builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, SETENV: /usr/bin/makechrootpkg *, NOSETENV: /usr/bin/install -d* /tmp/fusion/*
+builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/cp -auT /var/lib/pacman/sync /tmp/fusion/nucleus/root/var/lib/pacman/sync, SETENV: /usr/bin/makechrootpkg *, NOSETENV: /usr/bin/install -d* /tmp/fusion/*
 EOF
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
