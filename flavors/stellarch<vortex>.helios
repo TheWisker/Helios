@@ -285,8 +285,8 @@ local ex1_label ex2_label
 ex1_label="$(lsblk -dno LABEL "$device_ex1")"
 ex2_label="$(lsblk -dno LABEL "$device_ex2")"
 [[ -n "$ex1_label" && -n "$ex2_label" ]] || { output "External partition missing filesystem label!" RED !; return 2; }
-mount -m "${device_ex1}" "/mnt/media/${ex1_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
-mount -m "${device_ex2}" "/mnt/media/${ex2_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user || return 2
+mount -m "${device_ex1}" "/mnt/media/${ex1_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user,exec || return 2
+mount -m "${device_ex2}" "/mnt/media/${ex2_label}" -o ${mnt_opts_btrfs_ext},nofail,noauto,user,exec || return 2
 # <==============================================>
 output "# Mounted ESP, BTRFS subvolumes, Backup disk and External disks successfully!" GREEN
 # <==============================================>
