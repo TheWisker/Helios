@@ -440,8 +440,9 @@ amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader li
 # pipewire-jack: Routes all applications using the JACK API through pipewire
 # pavucontrol: Application to manage sound with pulseaudio
 # libcanberra: simple abstract interface for playing event sounds
+# rtkit: Realtime Policy and Watchdog Daemon for PipeWire/audio
 # <==============================================>
-audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pipewire-pulse lib32-libpulse pipewire-jack pavucontrol libcanberra'
+audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pipewire-pulse lib32-libpulse pipewire-jack pavucontrol libcanberra rtkit'
 # <==============================================>
 #  Shell Packages:
 # <==============================================>
