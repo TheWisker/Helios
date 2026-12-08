@@ -425,10 +425,12 @@ btrfs_pkgs='btrfs-progs btrbk compsize bees'
 # vulkan-tools: Vulkan Utilities and Tools (vulkaninfo, vkcube)
 # amdgpu_top: Tool to display AMDGPU usage
 # rocm-smi-lib: ROCm System Management Interface library (AMD GPU telemetry in btop)
+# rocm-opencl-runtime: AMD OpenCL runtime (needed by OCCT VRAM test and OpenCL apps)
 # mesa-utils: Essential Mesa utilities (glxinfo, glxgears)
+# vkmark: Extensible Vulkan benchmarking suite
 # lact: Linux AMDGPU Control Tool (fan curves, power limits, and undervolting for RX 9070 via lactd)
 # <==============================================>
-amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top rocm-smi-lib mesa-utils lact'
+amd_pkgs='mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-icd-loader lib32-vulkan-icd-loader libva-utils vulkan-tools amdgpu_top rocm-smi-lib rocm-opencl-runtime mesa-utils vkmark lact'
 # <==============================================>
 #  Audio Packages:
 # <==============================================>
