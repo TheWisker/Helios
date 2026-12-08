@@ -770,8 +770,10 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-gi
 # btdu-bin: Sampling disk usage analyzer for Btrfs
 # vesktop: Cross-platform Discord client with Vencord and Wayland support
 # limo: A simple Qt based mod manager
+# gravitymark: Cross-platform GPU benchmark and stress test
+# quake2rtx-bin: Ray-traced version of Quake II
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop limo'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop limo gravitymark quake2rtx-bin'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -804,6 +806,8 @@ aur_pkgs_cksms=(
     '6c1856d3da6eedf834f8f2a275dc20d74da822d46427f5e2aa507cb9e2df29d3'
     'c4964dde6271b3f10ca65715376f52df514f9a40b0648ed20211adf5d3444154'
     'df524121030956d0b4b605eece06d16dcc8f7dd865724df51140f3a00c3b270c'
+    '96e51d7d50fed2205dc36ad634bff304f3ff8f5e3070c508c7b892743755627d'
+    '71296e2cd1ae0e818f3bfa9af2c0554a8cc6d05dd035ff89b3922c0e674f8a57'
 )
 # <==============================================>
 #  GCC AUR Packages:
