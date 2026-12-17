@@ -359,9 +359,10 @@ sys_pkgs='base linux linux-hardened linux-firmware-amdgpu linux-firmware-mediate
 # amd-ucode: Microcode for AMD CPUs
 # mkinitcpio: Utility for creating initramfs images and UKIs
 # grub: GRand Unified Bootloader for booting
+# sbctl: Secure Boot key manager
 # os-prober: Utility to detect other OSes on a set of drives
 # <==============================================>
-boot_pkgs='efibootmgr amd-ucode mkinitcpio grub os-prober'
+boot_pkgs='efibootmgr amd-ucode mkinitcpio grub sbctl os-prober'
 # <==============================================>
 #  Packages Packages:
 # <==============================================>
@@ -489,7 +490,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # calcurse: Text-based personal calendar
 # yt-dlp: A youtube-dl fork with additional features and fixes
 # python-mutagen: An audio metadata tag reader and writer (yt-dlp dependency)
-# pyenv: Easily switch between multiple versions of Python
+# uv: An extremely fast Python package installer and resolver written in Rust
 # clamav: Anti-virus toolkit for Unix
 # docker: Pack, ship and run any application as a lightweight container
 # docker-compose: Fast, isolated development environments using Docker
@@ -526,7 +527,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # <=========================>
 sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
 rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
-calcurse yt-dlp python-mutagen pyenv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
+calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
 # <==============================================>
 #  Desktop Packages:
 # <==============================================>
@@ -990,6 +991,11 @@ done < <(pacman --config <(printf '%s\n' "$pconf") -Sl cachyos-znver4 cachyos-co
 if (( ${#cachy_pkgs[@]} > 0 )); then
     pacman --config <(printf '%s\n' "$pconf") -S --noconfirm "${cachy_pkgs[@]}" || return 2
 fi
+# Install Easy Anti-Cheat (Linux v2) signed kernel, CA key, and systemd-boot loader
+pacman --config <(printf '%s\n' "$pconf") -S --needed --noconfirm \
+    cachyos-znver4/linux-cachyos-eac \
+    cachyos/cachyos-eac-signing-key \
+    cachyos/systemd-boot-cachyos-signed || return 2
 output "# CachyOS znver4 packages synchronized!" GREEN
 # <==============================================>
 <#> Install Local Packages
@@ -1113,9 +1119,39 @@ output "# UKIs generated successfully!" GREEN
 # <==============================================>
 output "~ Setting up Grub...!" YELLOW
 # <==============================================>
-#  Install UEFI Grub:
+#  Install UEFI Grub (with embedded Secure Boot + BootNext modules):
 # <==============================================>
-grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=Stellarch || return 2
+grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=Stellarch --modules="part_gpt fat chain efibootnext reboot tpm" --disable-shim-lock || return 2
+# <==============================================>
+#  Install CachyOS-signed systemd-boot & EAC loader entry:
+# <==============================================>
+install -Dm644 /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed /boot/EFI/cachyos-eac/systemd-bootx64.efi || return 2
+cat <<'EOF' > /boot/loader/loader.conf
+default cachyos-eac.conf
+timeout 0
+EOF
+mkdir -p /boot/loader/entries
+cat <<'EOF' > /boot/loader/entries/cachyos-eac.conf
+title   CachyOS EAC
+linux   /vmlinuz-linux-cachyos-eac
+initrd  /amd-ucode.img
+initrd  /initramfs-linux-cachyos-eac.img
+options root="PARTLABEL=StellarchLinux" rootflags=subvol=/@stellarch fsck.mode=skip rw zswap.enabled=1 zswap.zpool=zsmalloc zswap.compressor=lz4 zswap.max_pool_percent=20 quiet loglevel=3 bgrt_disable amd_pstate=active amd_prefcore=enable amdgpu.ppfeaturemask=0xfffd7fff amdgpu.freesync_video=1 lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0 intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1
+EOF
+# <==============================================>
+#  Register Stellarch EAC UEFI entry at the end of BootOrder:
+# <==============================================>
+local boot_src boot_disk boot_part eac_id cur_order
+boot_src="$(findmnt -no SOURCE /boot)"
+boot_disk="/dev/$(lsblk -no PKNAME "$boot_src")"
+boot_part="$(lsblk -no PARTN "$boot_src")"
+efibootmgr --create --disk "$boot_disk" --part "$boot_part" --label "Stellarch EAC" --loader '\EFI\cachyos-eac\systemd-bootx64.efi' || return 2
+eac_id="$(efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\}[[:space:]]*Stellarch EAC\t.*/\1/p' | head -n1)"
+cur_order="$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')"
+if [[ -n "$eac_id" && -n "$cur_order" ]]; then
+    cur_order="$(printf '%s\n' "$cur_order" | tr ',' '\n' | grep -vx "$eac_id" | paste -sd, -)"
+    efibootmgr -o "${cur_order},${eac_id}" || return 2
+fi
 # <==============================================>
 #  Generate Grub's Config:
 # <==============================================>
