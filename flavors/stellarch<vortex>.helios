@@ -547,7 +547,6 @@ calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git
 # xdg-desktop-portal-gtk: Generic GTK xdg-desktop-portal backend (file chooser/settings fallback)
 # qt5-wayland: Wayland platform plugin for Qt5 applications
 # qt6-wayland: Wayland platform plugin for Qt6 applications
-# ironbar: Customizable Wayland GTK4 status bar
 # dunst: Lightweight notification daemon (Wayland native)
 # matugen: Material You dynamic color generation tool
 # awww: Efficient animated Wayland wallpaper daemon
@@ -560,7 +559,6 @@ calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git
 # tesseract-data-spa: Tesseract OCR trained data for Spanish
 # cava: Console-based Audio Visualizer for ALSA/PipeWire
 # copyq: Clipboard manager with searchable and editable history
-# lemurs: Customizable TUI display/login manager written in Rust
 # xdg-utils: Command line tools that assist applications with a variety of desktop integration tasks
 # xdg-user-dirs: Implements the XDG User Dirs directory specification
 # accountsservice: D-Bus interface for user account query and manipulation
@@ -575,7 +573,7 @@ calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git
 # brightnessctl: Control device brightness and keyboard backlights
 # <==============================================>
 desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-qt5-wayland qt6-wayland qt5ct qt6ct ironbar dunst matugen awww wl-clipboard grim slurp satty tesseract tesseract-data-eng tesseract-data-spa wev cava copyq lemurs xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl'
+qt5-wayland qt6-wayland qt5ct qt6ct dunst matugen awww wl-clipboard grim slurp satty tesseract tesseract-data-eng tesseract-data-spa wev cava copyq xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl'
 # <==============================================>
 #  Font Packages:
 # <==============================================>
@@ -775,8 +773,10 @@ proton-ge tabmanager-extension trackma ttf-monoton ultimmc ventoy-bin pizarra-gi
 # limo: A simple Qt based mod manager
 # gravitymark: Cross-platform GPU benchmark and stress test
 # quake2rtx-bin: Ray-traced version of Quake II
+# ironbar-git: Customizable Wayland GTK4 status bar (git)
+# lemurs-git: Customizable TUI display/login manager written in Rust (git)
 # <==============================================>
-aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop limo gravitymark quake2rtx-bin'
+aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure gapless monophony jdownloader2 pdd edex-ui-bin czkawka-cli pup horcrux repomix antigravity-cli claude-code heroic-games-launcher-bin hyprprop-git btdu-bin vesktop limo gravitymark quake2rtx-bin ironbar-git lemurs-git'
 # <==============================================>
 #  AUR PKGBUILDs Checksums:
 # <==============================================>
@@ -811,6 +811,8 @@ aur_pkgs_cksms=(
     'df524121030956d0b4b605eece06d16dcc8f7dd865724df51140f3a00c3b270c'
     '96e51d7d50fed2205dc36ad634bff304f3ff8f5e3070c508c7b892743755627d'
     '71296e2cd1ae0e818f3bfa9af2c0554a8cc6d05dd035ff89b3922c0e674f8a57'
+    '59c630a915b790328cbf0c5449b9343e99530b81f814545d1e8f7fd739fa2faa'
+    'b5cf68c4da71a63efd0caa899084fc1f1b855c5ba8974da9ce5c41ea62051fc0'
 )
 # <==============================================>
 #  GCC AUR Packages:
