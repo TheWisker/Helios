@@ -297,7 +297,7 @@ output "~ Creating swapfile and setting swapspace..." YELLOW
 #  Create & enable swapfile in btrfs:
 # <==============================================>
 mkdir -p /mnt/var/swap
-btrfs filesystem mkswapfile --size 16g --uuid clear /mnt/var/swap/swapfile || return 2
+btrfs filesystem mkswapfile --size 24g --uuid clear /mnt/var/swap/swapfile || return 2
 swapon /mnt/var/swap/swapfile || return 2
 # <==============================================>
 output "# Swapfile created successfully!" GREEN
