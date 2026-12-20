@@ -520,6 +520,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # scrcpy: Display and control Android devices
 # nvtop: Interactive terminal GPU process and telemetry monitor (amdgpu/RX 9070)
 # memtester: A userspace utility for testing the memory subsystem for faults
+# perf: Linux kernel performance analyzing and benchmarking tool
 # poppler: PDF rendering library and tools (yazi dependency)
 # ripgrep: Line-oriented search tool (yazi dependency)
 # resvg: SVG rendering library and CLI tool (yazi dependency)
@@ -528,7 +529,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # <=========================>
 sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
 rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
-calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
+calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode nodejs npm scrcpy nvtop memtester perf poppler ripgrep resvg qrencode pigz'
 # <==============================================>
 #  Desktop Packages:
 # <==============================================>
