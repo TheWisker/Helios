@@ -324,6 +324,8 @@ for dev in "$device_bk" "$device_ex1" "$device_ex2"; do
     ' /mnt/etc/fstab)"
     echo "$content" > /mnt/etc/fstab
 done
+# Set strict permissions on /boot ESP so bootctl random-seed is not world-accessible
+sed -i '/[[:space:]]\/boot[[:space:]]/s/fmask=0022,dmask=0022/fmask=0077,dmask=0077/' /mnt/etc/fstab || return 2
 # <==============================================>
 output "# Fstab generated successfully!" GREEN
 # <==============================================>
@@ -513,7 +515,6 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # zopfli: High-ratio deflate/gzip compression library
 # inxi: Full-featured CLI system information tool
 # dmidecode: SMBIOS/DMI table reader (BIOS/motherboard/RAM slot info)
-# beep: PC speaker beeping program
 # nodejs: Evented I/O for V8 JavaScript
 # npm: JavaScript package manager
 # scrcpy: Display and control Android devices
@@ -527,7 +528,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # <=========================>
 sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
 rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
-calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode beep nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
+calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode nodejs npm scrcpy nvtop memtester poppler ripgrep resvg qrencode pigz'
 # <==============================================>
 #  Desktop Packages:
 # <==============================================>
@@ -1432,6 +1433,9 @@ systemctl --global enable profile-cleaner@monthly.timer || return 2
 systemctl mask upower.service || true
 # Mask this service, if present, as to not use it
 systemctl mask ldconfig.service || true # Not needed if only using pacman
+# Mask unused network-generator and remote-fs units
+systemctl mask systemd-network-generator.service || true
+systemctl mask remote-fs.target || true
 # <==============================================>
 # Enable pkgstats timer for sending anonymous package usage
 systemctl enable pkgstats.timer || return 2
@@ -1466,6 +1470,8 @@ systemctl enable lemurs.service || return 2
 systemctl enable bluetooth.service || return 2
 # Enable iwd for Wi-Fi 7 wireless network management
 systemctl enable iwd.service || return 2
+# Set wireless regulatory domain to Spain (ES)
+sed -i 's/^#WIRELESS_REGDOM="ES"/WIRELESS_REGDOM="ES"/' /etc/conf.d/wireless-regdom || return 2
 # Enable lactd for AMD RX 9070 power limits, undervolting, and fan curves
 systemctl enable lactd.service || return 2
 # Enable systemd-{networkd, resolved} for network connection and resolution
