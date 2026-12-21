@@ -1188,6 +1188,21 @@ output "# Control groups created successfully!" GREEN
 output "~ Creating Wisker user..." YELLOW
 # <==============================================>
 useradd -m -u 2500 -U -G users,docker,gamemode,network,sysop,input wisker || return 2
+# Create nested subvolumes for high-churn directories so @home snapshots exclude them
+mkdir -p /home/wisker/.local/share || return 2
+local subvol_dir
+for subvol_dir in /home/wisker/.cache /home/wisker/.local/share/Trash /home/wisker/.local/share/Steam; do
+    if ! btrfs subvolume show "$subvol_dir" &>/dev/null; then
+        if [[ -d "$subvol_dir" ]]; then
+            btrfs subvolume create "${subvol_dir}.subvol" || return 2
+            cp -aT --reflink=auto "$subvol_dir" "${subvol_dir}.subvol" || return 2
+            rm -rf "$subvol_dir" && mv "${subvol_dir}.subvol" "$subvol_dir" || return 2
+        else
+            btrfs subvolume create "$subvol_dir" || return 2
+        fi
+    fi
+done
+chown -R wisker:wisker /home/wisker/.cache /home/wisker/.local || return 2
 # <==============================================>
 output "# Wisker user created successfully!" GREEN
 # <==============================================>
