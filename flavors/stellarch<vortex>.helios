@@ -573,7 +573,7 @@ calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git
 # brightnessctl: Control device brightness and keyboard backlights
 # <==============================================>
 desktop_pkgs='hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent hyprtoolkit hyprpm hyprland-guiutils xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-qt5-wayland qt6-wayland qt5ct qt6ct dunst matugen awww wl-clipboard grim slurp satty tesseract tesseract-data-eng tesseract-data-spa wev cava copyq xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl yad'
+qt5-wayland qt6-wayland qt5ct qt6ct dunst matugen awww wl-clipboard grim slurp satty tesseract tesseract-data-eng tesseract-data-spa wev cava copyq xdg-utils xdg-user-dirs accountsservice playerctl hicolor-icon-theme kvantum polkit tk brightnessctl yad xdg-terminal-exec'
 # <==============================================>
 #  Font Packages:
 # <==============================================>
