@@ -1467,8 +1467,6 @@ systemctl enable btrfs-scrub@var-bak.timer || return 2
 systemctl enable btrfs-scrub@media-Zero.timer || return 2
 systemctl enable btrfs-scrub@media-Desperanze.timer || return 2
 # Enable btrfs defrag timers for monthly defragmentation
-systemctl enable btrfs-defrag@media-Zero.timer || return 2
-systemctl enable btrfs-defrag@media-Desperanze.timer || return 2
 # Enable btrbk backup timer for making backups every hour
 systemctl enable btrbk@1h.timer || return 2
 # Enable btrbk prune timer for ensuring we prune from time to time
