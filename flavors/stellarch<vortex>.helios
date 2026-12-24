@@ -783,31 +783,24 @@ aur_pkgs='hyprland-preview-share-picker-git hyprflow omniclicker plots conjure g
 aur_pkgs_cksms=(
     '3d27dcdfe10fc22c4b7c578cc92afeb1daacdcca2720b359fcce80f8ac64d584'
     '2856b98738587593d5ee6e086df2c61a3c5b649a71c1c62e140fe8ae340ba93c'
-    'effa4aadfe13a3fd482061aa85a540678bcb9148b307d698968410ed68f17e25'
     '6a11fd442f3c21814900ab40c68605e8d3571c4b5a988fa37ff40496d0870cb0'
     'f727b6610c46469ef91051152c27394e5f7bbb18e38c158bd0e033f3216c722c'
     '3c510eec199a1449b6b5dc5caf93c821b8dd98d3d76041e3fa6615cdcda0a894'
     '7786d13d2902c57400147080e0064b9a16dc42ebee022a7353ff242626a25b58'
     '22b9a70ef0b3a8b2fe02cb8156aa8c8b22c8469350151b26557fc8da81562768'
-    'cdc1d3e348cc039166fa4436aea932c90c3273dabecd7992ad034e3aad10c456'
     '99d756d8b15ee0f945a8ecf01997936789a193a16f393f2907da6eb9640c4e94'
     'afc047e176bea34d813b5bdc9ecf9116bc79ac3e91de560454aae9d34aff1302'
-    '5b8e98768e8c2f2a622a3ff47379eb3728ceaba0640f67cce1869935eb128abc'
-    '7991a046e400b3e93adb33559d38a6927bd92560e2c89d966a562e742399fa4e'
     '2113c64d50859f6235c760d34dddf939689a45cc23ec9408b50fc6b194539a48'
     '55b52ef45c3111139ca634a7c51b1e935a3db57425a8a407844068f02686ec12'
     'f6348937479f3c703d81d1fb2f617c34812256d69ff28ac0c7a902ac1c436f7a'
     'e442681a5cff40f6716e9cde88b72ea6456d4400e1f0c7dcb84314ad7f6600b9'
     '13496229ac51fb210849408b322c9837072555cb85910467384741a6d17a0b0d'
-    '08d304f05bf0dd5133d76cba4d79cfadddf176008f8b42daf85b9eafe6b68678'
-    '49632c3fdcb42651ba37491798be86411cf614b2031869d604f53ae78bc542bf'
+    '4b0f82a65deef2df9f04997e1234b2c601822c8c4b8a99810d528af45468012a'
+    '3cc225e61640c1ca65f574365977e7553641eb8384bae8c1746c3368923d8f92'
     'd7b9644f806317b568ecb070d2091da639e483444de81dbe11573a94df519fec'
-    '975c90169181166b99c94b54d69859b2f5eab081b7d79cf2f72610463fb5f72c'
     '7cf279335d9646464ef38fd532c8e0411124778425c91afca9e9e052778a5969'
-    'fdb27281db37f5618847d909c9cf3c2ce782c8797383144e583cf98c4abc24fd'
+    'b84ccf0d7d5ae275c644a6b14d418811786df8a5fea46c249642b8e88f414779'
     '8df7cf998dfe2e07e810c2bfa70e330c26e196812eb6e07a58f23272118b8462'
-    '6c1856d3da6eedf834f8f2a275dc20d74da822d46427f5e2aa507cb9e2df29d3'
-    'c4964dde6271b3f10ca65715376f52df514f9a40b0648ed20211adf5d3444154'
     'df524121030956d0b4b605eece06d16dcc8f7dd865724df51140f3a00c3b270c'
     '96e51d7d50fed2205dc36ad634bff304f3ff8f5e3070c508c7b892743755627d'
     '71296e2cd1ae0e818f3bfa9af2c0554a8cc6d05dd035ff89b3922c0e674f8a57'
@@ -1278,35 +1271,6 @@ for keyfile in "${pub_keys[@]}"; do
     # Give key ultimate trust, as if created in target system
     echo "$key_fp"':6:' | su - wisker -c 'gpg --import-ownertrust' || return 2
 done
-# <==============================================>
-# Import Novacast key directly into its isolated keyring (~/.config/novacast/gnupg)
-# <==============================================>
-local nc_key='novacast.sec.asc'
-local nc_gpg_dir='/home/wisker/.config/novacast/gnupg'
-local nc_fp="$(gpg --show-keys --with-colons "${keys_dir}/${nc_key}" | awk -F: '/^fpr/ {print $10; exit}')"
-mkdir -p "$nc_gpg_dir" && chmod 700 "$nc_gpg_dir" && chown -R wisker:wisker /home/wisker/.config/novacast || return 2
-local nc_pwd=''
-if [[ -f "$passwds_file" ]]; then
-    nc_pwd="$(grep -m1 "^${nc_key}=" "$passwds_file" | cut -d= -f2-)"
-fi
-if [[ -n "$nc_pwd" ]]; then
-    local nc_pwd_file="/tmp/gpg_pwd_${nc_key}"
-    echo -n "$nc_pwd" > "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
-    chmod 600 "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
-    chown wisker:wisker "$nc_pwd_file" || { shred -uz "$nc_pwd_file"; return 2; }
-    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --pinentry-mode loopback --passphrase-file '${nc_pwd_file}' --import" || { shred -uz "$nc_pwd_file"; return 2; }
-    shred -uz "$nc_pwd_file"
-else
-    cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --import" || return 2
-fi
-echo "$nc_fp"':6:' | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --import-ownertrust" || return 2
-# <==============================================>
-# Stop keyboxd/gpg-agent and clear chroot hostname lockfiles so target boot isn't blocked
-# <==============================================>
-su - wisker -c 'gpgconf --kill all' || true
-su - wisker -c "gpgconf --homedir '${nc_gpg_dir}' --kill all" || true
-rm -f /home/wisker/.gnupg/public-keys.d/.#lk* /home/wisker/.gnupg/public-keys.d/pubring.db.lock \
-      "${nc_gpg_dir}"/public-keys.d/.#lk* "${nc_gpg_dir}"/public-keys.d/pubring.db.lock
 # <==============================================>
 output "# User GPG trust established successfully!" GREEN
 # <==============================================>
