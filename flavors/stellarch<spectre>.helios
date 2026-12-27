@@ -100,7 +100,7 @@ output "# Device partitioned successfully!" GREEN
 # We disable this option as we have already performed a whole device TRIM operation with blkdiscard
 # <==============================================>
 output "~ Making filesystems for the partitions..." YELLOW
-{ start_spinner "Formatting the efi partition using mkfs.fat"; mkfs.fat -c -F 32 -S "$sec_size" -n "STELLARCH" "${device}1" || { stop_spinner; return 2; }; stop_spinner; }
+{ start_spinner "Formatting the efi partition using mkfs.fat"; mkfs.fat -F 32 -S "$sec_size" -n "STELLARCH" "${device}1" || { stop_spinner; return 2; }; stop_spinner; }
 { start_spinner "Formatting the root partition using mkfs.btrfs"; mkfs.btrfs -K --sectorsize 4096 -L "StellarchLinux" "${device}2" || { stop_spinner; return 2; }; stop_spinner; }
 output "# Filesystems made successfully!" GREEN
 # <==============================================>
@@ -238,15 +238,21 @@ output "~ Generating fstab for new system..." YELLOW
 # <==============================================>
 mkdir -p /mnt/etc || return 2
 genfstab -t PARTLABEL /mnt >> /mnt/etc/fstab || return 2
-# Update advanced mount options that mount does not relay to genfstab
+# Update advanced & userspace mount options that mount/genfstab do not preserve
 local dev plabel content
 for dev in "$device_sd"; do
     plabel="$(blkid -s PARTLABEL -o value "$dev")"
     [[ -n "$plabel" ]] || continue
-    content="$(awk -v plabel="PARTLABEL=${plabel}" -v opts="x-systemd.automount,x-systemd.device-timeout=8" '
+    content="$(awk -v plabel="PARTLABEL=${plabel}" '
         {
             if ($1 == plabel) {
-                $4 = $4 "," opts;
+                if ($2 == "/run/media/wisker/Sadisk") {
+                    $4 = $4 ",nofail,noauto,user,exec,x-systemd.automount,x-systemd.device-timeout=8";
+                } else if ($2 == "/var/bak") {
+                    $4 = $4 ",nofail,noauto,noexec,nouser,x-systemd.automount,x-systemd.device-timeout=8";
+                } else {
+                    $4 = $4 ",nofail,noauto,x-systemd.automount,x-systemd.device-timeout=8";
+                }
             } print $0;
         }
     ' /mnt/etc/fstab)"
@@ -355,13 +361,11 @@ btrfs_pkgs='btrfs-progs btrbk compsize bees'
 # vulkan-tools: Vulkan Utilities and Tools (vulkaninfo, vkcube)
 # mesa-utils: Essential Mesa utilities (glxinfo, glxgears)
 # tlp: Advanced laptop power management for Skylake battery life
-# tlp-rdw: TLP Radio Device Wizard
 # powertop: Battery and power consumption diagnostic utility
-# acpid: ACPI event daemon
 # upower: Battery and power supply D-Bus daemon
 # iio-sensor-proxy: IIO sensor daemon for HP Spectre x360 convertible rotation
 # <==============================================>
-intel_pkgs='mesa lib32-mesa vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader intel-media-driver intel-gpu-tools libva-utils vulkan-tools mesa-utils tlp tlp-rdw powertop acpid upower iio-sensor-proxy'
+intel_pkgs='mesa lib32-mesa vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader intel-media-driver intel-gpu-tools libva-utils vulkan-tools mesa-utils tlp powertop upower iio-sensor-proxy'
 # <==============================================>
 #  Audio Packages:
 # <==============================================>
@@ -453,7 +457,7 @@ audio_pkgs='pipewire lib32-pipewire wireplumber pipewire-audio pipewire-alsa pip
 # qrencode: C library for encoding data in a QR Code symbol (pass dependency)
 # pigz: Parallel implementation of the gzip file format (docker dependency)
 # <=========================>
-sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat posix procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
+sh_pkgs='fish fisher starship eza micro moreutils fastfetch cmatrix lolcat procps-ng bat bat-extras zoxide dateutils ripgrep-all fzf
 rsync 7zip fd expac prettyping httrack btop cloc jq yazi github-cli unrar zip unzip imagemagick bzip3 glow bandwhich croc pass asciinema lazygit lazydocker
 calcurse yt-dlp python-mutagen uv clamav docker docker-compose docker-buildx git-lfs gum img2pdf git-delta git-absorb entr atuin dash impala traceroute wget arch-audit inotify-tools zerotier-one zopfli inxi dmidecode nodejs npm scrcpy perf poppler ripgrep resvg qrencode pigz'
 # <==============================================>
@@ -595,7 +599,7 @@ app_pkgs='rofi thunar gvfs gvfs-mtp thunar-archive-plugin thunar-media-tags-plug
 papers vlc vlc-plugins-all smplayer smplayer-skins smplayer-themes kitty python-pygments qalculate-gtk electron firefox
 firefox-ublock-origin firefox-decentraleyes firefox-dark-reader torbrowser-launcher chromium profile-cleaner gimp inkscape
 audacity obsidian code qbittorrent file-roller libreoffice-fresh dbeaver handbrake deskflow gparted calibre shortwave geeqie fbida librsvg libwebp
-newsflash komikku pdfarranger img2pdf errands cartridges gnome-maps easytag switcheroo decoder cpu-x flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
+newsflash komikku pdfarranger errands cartridges gnome-maps easytag switcheroo decoder cpu-x flowblade drawing remmina freerdp libvncserver gtk-vnc catfish gitg gpu-screen-recorder kolourpaint mermaid-cli
 texlive-latex texlive-binextra texlive-fontsrecommended texlive-langspanish texlive-latexextra texlive-fontsextra ffmpeg libopenraw libgepub libgsf libsecret'
 # <==============================================>
 #  Game Packages:
@@ -831,7 +835,7 @@ fi
 #  Make .face able to be read by anyone
 # <==============================================>
 if [ -f "/mnt/etc/skel/.face" ]; then
-    chmod -c 0704 /mnt/etc/skel/.face || return 2
+    chmod -c 0604 /mnt/etc/skel/.face || return 2
 fi
 # <==============================================>
 #  Secure Polkit rules directory:
@@ -886,8 +890,6 @@ mkdir -p /var/cache/fusion/nova
 #  Setup CachyOS x86-64-v3 optimized repositories:
 # <==============================================>
 output "~ Synchronizing CachyOS x86-64-v3 optimized packages..." YELLOW
-# Allow x86_64_v3 packages from CachyOS x86-64-v3 repos with stock Arch pacman
-sed -i 's/^Architecture = auto$/Architecture = auto x86_64_v3/' /etc/pacman.conf
 local pconf cachy_pkgs=()
 pconf="$(awk '/^\[stellarch\]/{skip=1; next} /^\[/{skip=0} !skip' /etc/pacman.conf)"
 pacman --config <(printf '%s\n' "$pconf") -Syy --noconfirm || return 2
@@ -919,8 +921,8 @@ if has_entry "$FLAVOR" 'Local Packages'; then
     # Bootstrap note: Before /var/cache/fusion/nova/stellarch.db exists on disk,
     # initialize it with `paru -Ly` (and ensure /var/cache/fusion/nova is writable
     # by your build user), or `pacman -Syu` will fail trying to sync a missing local DB.
-    mkdir -p /tmp/fusion /var/cache/fusion/{nova,clones,sources}
-    chown -R builder:builder /tmp/fusion /var/cache/fusion
+    mkdir -p /tmp/fusion /var/tmp/fusion/{nucleus,build,pkg,srcpkg,log} /var/cache/fusion/{nova,clones,sources}
+    chown -R builder:builder /tmp/fusion /var/tmp/fusion /var/cache/fusion
     if [[ ! -f /var/cache/fusion/nova/stellarch.db ]]; then
         su - builder -c "paru -Ly" || return 2
     fi
@@ -959,7 +961,7 @@ fi
 # <==============================================>
 output "~ Pruning package and build caches..." YELLOW
 paccache -rk0 -c /var/cache/pacman/pkg -c /var/cache/fusion/nova || return 2
-rm -fr /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /root/.cache/*
+rm -fr /var/cache/fusion/clones/* /var/cache/fusion/sources/* /tmp/fusion/* /var/tmp/fusion/* /root/.cache/*
 output "# Package and build caches pruned!" GREEN
 # <==============================================>
 #  Re-enable temporarily disabled pacman hooks for normal system usage:
@@ -1094,7 +1096,7 @@ useradd -r -M -U -d /tmp/fusion -s /bin/bash builder || return 2
 cat > /etc/sudoers.d/builder <<'EOF'
 Defaults:builder !authenticate
 Defaults:builder lecture = never
-builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/cp -auT /var/lib/pacman/sync /tmp/fusion/nucleus/root/var/lib/pacman/sync, SETENV: /usr/bin/makechrootpkg *, NOSETENV: /usr/bin/install -d* /tmp/fusion/*
+builder ALL=(ALL) NOPASSWD: /usr/bin/pacman *, /usr/bin/paru --config /etc/pacman.conf --dbpath /var/lib/pacman/ -Ly *, /usr/local/bin/mkarchroot *, /usr/bin/mkarchroot *, /usr/bin/arch-nspawn *, /usr/bin/cp -auT /var/lib/pacman/sync /var/tmp/fusion/nucleus/root/var/lib/pacman/sync, SETENV: /usr/bin/makechrootpkg *, NOSETENV: /usr/bin/install -d* /tmp/fusion/*, NOSETENV: /usr/bin/install -d* /var/tmp/fusion/*
 EOF
 chmod 0440 /etc/sudoers.d/builder
 # <==============================================>
@@ -1317,9 +1319,11 @@ systemctl enable beesd@run-media-wisker-Sadisk.timer || return 2
 systemctl enable btrfs-scrub@-.timer || return 2
 systemctl enable btrfs-scrub@var-bak.timer || return 2
 # Enable btrfs defrag timers for monthly defragmentation
-# Enable btrbk backup timer for making backups every hour
+# Enable btrbk local snapshot timer (runs on battery too; zero SD I/O)
 systemctl enable btrbk@1h.timer || return 2
-# Enable btrbk prune timer for ensuring we prune from time to time
+# Enable btrbk AC-only backup send-receive sync timer
+systemctl enable btrbk-sync@1d.timer || return 2
+# Enable btrbk AC-only prune timer for ensuring we prune from time to time
 systemctl enable btrbk-prune@1w.timer || return 2
 # Enable optimus system timer for optimizing the system
 systemctl enable optimus@daily.timer || return 2
@@ -1338,9 +1342,10 @@ systemctl enable bluetooth.service || return 2
 systemctl enable iwd.service || return 2
 # Set wireless regulatory domain to Spain (ES)
 sed -i 's/^#WIRELESS_REGDOM="ES"/WIRELESS_REGDOM="ES"/' /etc/conf.d/wireless-regdom || return 2
-# Enable TLP & ACPID for Skylake laptop power management
+# Enable TLP for Skylake laptop power management (mask systemd-rfkill per TLP docs)
+systemctl mask systemd-rfkill.service || true
+systemctl mask systemd-rfkill.socket || true
 systemctl enable tlp.service || return 2
-systemctl enable acpid.service || return 2
 # Enable systemd-{networkd, resolved} for network connection and resolution
 systemctl enable systemd-networkd.service || return 2
 systemctl enable systemd-resolved.service || return 2
