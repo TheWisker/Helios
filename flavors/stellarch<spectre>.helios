@@ -161,7 +161,7 @@ local mnt_opts_esp='rw,exec,nodev,nosuid,async,lazytime,nouser'
 # commit=60: Flush data to disk every 60 seconds as to improve troughput by sacrificing write security in case of unexpected shutdown
 # datacow: Enable data copy-on-write for newly created files
 # datasum: Enable data checksumming for newly created files
-# compress=zstd:1: Compress files with zstd at level 1 (optimal NVMe balance: strong space savings without bottlenecking PCIe 4.0 throughput)
+# compress=zstd:1: Compress files with zstd at level 1 (optimal SSD balance: strong space savings with low CPU overhead)
 # space_cache=v2: Greatly improves performance when reading block group free space into memory. However, managing the space cache consumes some resources, including a small amount of disk space
 # discard=async: Enable asynchronous TRIM for the partition
 # thread_pool=4: Worker thread cap (optimal for 4-thread Core i7-6500U)
@@ -179,7 +179,7 @@ local mnt_opts_btrfs_root="rw,exec,dev,suid,async,lazytime,nouser,noautodefrag,c
 # commit=60: Flush data to disk every 60 seconds as to improve troughput by sacrificing write security in case of unexpected shutdown
 # datacow: Enable data copy-on-write for newly created files
 # datasum: Enable data checksumming for newly created files
-# compress=zstd:3: Compress files with zstd at level 5 (balanced compression for SD card on i7-6500U)
+# compress=zstd:3: Compress files with zstd at level 3 (balanced compression for SD card on i7-6500U)
 # space_cache=v2: Greatly improves performance when reading block group free space into memory. However, managing the space cache consumes some resources, including a small amount of disk space
 # nodiscard: Disable any type of TRIM for the partition
 # thread_pool=4: The number of worker threads to start
@@ -249,7 +249,7 @@ for dev in "$device_sd"; do
                 if ($2 == "/run/media/wisker/Sadisk") {
                     $4 = $4 ",nofail,noauto,user,exec,x-systemd.automount,x-systemd.device-timeout=8";
                 } else if ($2 == "/var/bak") {
-                    $4 = $4 ",nofail,noauto,noexec,nouser,x-systemd.automount,x-systemd.device-timeout=8";
+                    $4 = $4 ",nofail,noauto,nouser,x-systemd.automount,x-systemd.device-timeout=8";
                 } else {
                     $4 = $4 ",nofail,noauto,x-systemd.automount,x-systemd.device-timeout=8";
                 }
@@ -1318,13 +1318,14 @@ systemctl enable beesd@run-media-wisker-Sadisk.timer || return 2
 # Enable btrfs scrub timers for monthly AC-only checksum validation
 systemctl enable btrfs-scrub@-.timer || return 2
 systemctl enable btrfs-scrub@var-bak.timer || return 2
-# Enable btrfs defrag timers for monthly defragmentation
 # Enable btrbk local snapshot timer (runs on battery too; zero SD I/O)
 systemctl enable btrbk@1h.timer || return 2
 # Enable btrbk AC-only backup send-receive sync timer
 systemctl enable btrbk-sync@1d.timer || return 2
-# Enable btrbk AC-only prune timer for ensuring we prune from time to time
-systemctl enable btrbk-prune@1w.timer || return 2
+# Enable btrbk AC-only daily prune timer
+systemctl enable btrbk-prune@1d.timer || return 2
+# Enable ac-catchup at boot so battery-skipped timers catch up when booting onto AC
+systemctl enable ac-catchup.service || return 2
 # Enable optimus system timer for optimizing the system
 systemctl enable optimus@daily.timer || return 2
 # <==============================================>
