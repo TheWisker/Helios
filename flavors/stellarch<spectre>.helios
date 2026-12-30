@@ -1226,6 +1226,14 @@ else
     cat "${keys_dir}/${nc_key}" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --import" || return 2
 fi
 echo "$nc_fp"':6:' | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --import-ownertrust" || return 2
+# Import all peer Novacast public host subkeys (novacast-*.pub.asc) into isolated keyring
+local nc_pub_dir="$(get_line "$FLAVOR" 'Temp Directory')/keys"
+shopt -s nullglob
+local nc_pub_keys=("${nc_pub_dir}"/novacast-*.pub.asc)
+shopt -u nullglob
+for nc_pub in "${nc_pub_keys[@]}"; do
+    cat "$nc_pub" | su - wisker -c "gpg --homedir '${nc_gpg_dir}' --batch --import" || return 2
+done
 # <==============================================>
 # Stop keyboxd/gpg-agent and clear chroot hostname lockfiles so target boot isn't blocked
 # <==============================================>
